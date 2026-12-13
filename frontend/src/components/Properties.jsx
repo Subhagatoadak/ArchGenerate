@@ -111,9 +111,9 @@ export default function Properties({ drawing, selected, onUpdate, onDelete, onDu
         <ul className="sel-list">{els.map((e) => <li key={e.id}>{describe(e)}</li>)}</ul>
         <div className="row">
           <button onClick={() => els.forEach((e) => onDuplicate(e.id))}>Duplicate</button>
-          <button className="danger" onClick={() => onDelete(els.map((e) => e.id))}>Delete</button>
+          <button className="btn danger" onClick={() => onDelete(els.map((e) => e.id))}>Delete</button>
         </div>
-        <button className="ask" onClick={() => onAsk('Line up the selected items neatly and space them evenly')}>✨ Ask AI to tidy these up</button>
+        <button className="btn ai wide" onClick={() => onAsk('Line up the selected items neatly and space them evenly')}>Ask AI to tidy these up</button>
       </div>
     )
   }
@@ -127,8 +127,8 @@ export default function Properties({ drawing, selected, onUpdate, onDelete, onDu
         <Field key={k} k={k} type={el.type} value={el[k]} onChange={(v) => onUpdate(el.id, { [k]: v })} />
       ))}
       <div className="row">
-        <button onClick={() => onDuplicate(el.id)}>Duplicate</button>
-        <button className="danger" onClick={() => onDelete([el.id])}>Delete</button>
+        <button className="btn" onClick={() => onDuplicate(el.id)}>Duplicate</button>
+        <button className="btn danger" onClick={() => onDelete([el.id])}>Delete</button>
       </div>
       <div className="quick-asks">
         <div className="muted small">Quick AI edits</div>

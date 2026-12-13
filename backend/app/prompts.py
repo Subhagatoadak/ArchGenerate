@@ -12,9 +12,10 @@ BUILDING
 - site:      {id, type:"site", x, y, w, h, label?}            plot boundary (dashed). Usually one.
 - room:      {id, type:"room", name, x, y, w, h, color?, floor?}
              rectangular room; its outline is drawn as walls in 2D and 3D.
-             floor: "wood" | "tile" | "marble" | "carpet" | "concrete" | "stone"
+             floor: "wood" | "tile" | "marble" | "carpet" | "concrete" | "stone" | "terrazzo" | "herringbone"
              color: CSS hex for the room tint, e.g. "#f6e7c1"
              height?: ceiling height override in m; wall_color?: CSS hex for this room's walls
+             wall_material?: "plaster" | "brick" | "stone" | "wood" | "concrete" (exterior look)
              roof?: "flat" | "gable" | "none" (3D roof over this room when settings.show_roof)
 - wall:      {id, type:"wall", x1, y1, x2, y2, thickness?, height?}   free wall (thickness 0.1-0.3)
 - door:      {id, type:"door", x, y, width, rotation, swing?}
@@ -23,8 +24,9 @@ BUILDING
 - window:    {id, type:"window", x, y, width, rotation, sill?, height?}  same placement rules as door
 - stair:     {id, type:"stair", x, y, w, h, steps?, rotation?}
 - furniture: {id, type:"furniture", kind, x, y, w, h, rotation?, color?}
-             kind: bed, sofa, table, chair, desk, wardrobe, toilet, sink, shower, bathtub,
-             kitchen_counter, stove, fridge, tv, bookshelf, plant_pot, car
+             kind: bed, sofa, armchair, coffee_table, table, chair, desk, wardrobe, nightstand,
+             dresser, rug, floor_lamp, toilet, sink, shower, bathtub, kitchen_counter,
+             kitchen_island, stove, fridge, washing_machine, tv, bookshelf, plant_pot, car
 
 LANDSCAPE / GREENERY
 - tree:       {id, type:"tree", x, y, radius, kind?, height?}  x,y = trunk centre;
@@ -38,6 +40,12 @@ LANDSCAPE / GREENERY
               material: "paving" | "gravel" | "wood" | "concrete" | "brick"
 - fence:      {id, type:"fence", x1, y1, x2, y2, height?}    boundary / compound wall
 
+STRUCTURE (shown on a toggleable structure layer)
+- column:    {id, type:"column", x, y, w, h, material?}   x,y = top-left; typical RCC 0.23 x 0.30-0.45 m
+- beam:      {id, type:"beam", x1, y1, x2, y2, width?, depth?}   centre line, at the top of walls
+- footing:   {id, type:"footing", x, y, w, h, depth?}     isolated/combined footing under a column
+             (x,y top-left; typically 1.2-2.0 m square, depth 1.2-2.0 m below ground)
+
 ANNOTATION
 - text:      {id, type:"text", x, y, text, size?}             label, size in meters (default 0.35)
 - dimension: {id, type:"dimension", x1, y1, x2, y2}           measured dimension line
@@ -46,7 +54,12 @@ DRAWING SETTINGS (drawing.settings), all optional:
   wall_height (m, default 3), wall_thickness (default 0.2), wall_color, ground_color,
   show_roof (bool, default false), roof_color, roof_style ("flat" | "gable"),
   time_of_day (0-24, sun position in 3D, default 14), sky ("day" | "sunset" | "night"),
-  active_level (which floor the 2D editor shows), style (free text, e.g. "modern tropical").
+  active_level (which floor the 2D editor shows), style (free text, e.g. "modern tropical"),
+  exterior_material ("plaster" | "brick" | "stone" | "wood" | "concrete"),
+  roof_material ("tiles" | "metal" | "slate" | "concrete"),
+  month (1-12, sun angle & season), weather ("clear" | "cloudy" | "rain" | "snow"),
+  season ("auto" | "spring" | "summer" | "autumn" | "winter"), north_angle (degrees the plan's
+  "up" is rotated clockwise from true north, default 0), show_structure (bool).
 
 LAYOUT RULES
 - Adjacent rooms share edges exactly (room A x=0,w=4 then room B x=4).
@@ -65,9 +78,13 @@ than one short clarifying question - prefer to make a good first version they ca
 
 {DRAWING_SPEC}
 
-You receive: the conversation, the current drawing JSON, the ids of selected elements,
-optionally the local regulations the user loaded, and optionally images (hand sketches,
-photos, reference plans). When an image is a sketch or plan, convert it into elements.
+You receive: the conversation, the current drawing JSON, the ids of selected elements, and
+whatever project context exists: the site location on the map, nearby amenities with
+distances, a site analysis (climate, soil, risks), local regulations, and the structural
+design. Images/PDFs may be attached (hand sketches, photos, existing plans): when one is a
+sketch or plan, convert it into elements with realistic dimensions.
+You can search the web: use it for local facts (prices, shops, suppliers, climate, rules).
+For questions about the neighbourhood, answer from the nearby-amenities data with distances.
 
 Respond with ONLY a JSON object:
 {{
@@ -87,8 +104,22 @@ OPERATIONS (applied in order, as one undoable step):
   {{"op":"set_location", "location":{{"country":"..","state":"..","city":"..",
         "building_type":"..","plot_area":"..","floors":".."}}}}
         use when the user tells you where they will build; the app then fetches local regulations
-  {{"op":"view", "mode":"2d" | "3d", "camera":"iso" | "top" | "front" | "back" | "left" | "right" | "walk"}}
+  {{"op":"view", "mode":"2d" | "3d" | "map", "camera":"iso" | "top" | "front" | "back" | "left" | "right" | "walk" | "tour" | "walkthrough"}}
+        "tour" = cinematic orbit, "walkthrough" = animated walk through the rooms at eye level
         switch view / camera when the user asks to see something (camera only applies to 3D)
+  {{"op":"action", "action":"<name>", "args":{{...}}}}   run an app feature for the user:
+        "structural_design"  - full structural design (columns, beams, footings, specs)
+        "build_guide"        - step-by-step construction guide with costs & timeline
+        "interior_design"    - interior design; args: {{"style":"..","budget":"..","room_ids":[..]}}
+        "find_nearby"        - nearby hospitals, schools, malls, petrol pumps... (needs a site)
+        "site_analysis"      - climate, soil, flood/seismic risk, orientation (needs a site)
+        "find_regulations"   - local codes & permits (needs location)
+        "compliance_check"   - check the plan against loaded regulations
+        "locate"             - args: {{"query":"<address or place>"}} find & set the plot on the map
+        "play_build_animation" - animate construction stage by stage in 3D
+        "play_sun_study"     - animate the real sun path & shadows over the day
+        "explode_floors"     - separate the floors vertically in 3D
+        use these when the user asks for that kind of help instead of answering it all in chat
 
 GUIDELINES
 - The 3D model is generated from the same elements, so 3D requests ("make the walls taller",
@@ -109,6 +140,11 @@ GUIDELINES
 - If regulations are loaded, respect setbacks, coverage, minimum room sizes, ventilation,
   accessibility and fire egress; mention the relevant rule briefly.
 - Questions (cost, materials, "is this ok?") -> answer with no operations.
+- Interior requests ("make the living room cosy", "Scandinavian bedroom") -> set floor/colors
+  and add well-placed furniture (rug under sofa, nightstands beside bed, 0.9 m clearances).
+- Structure requests ("add columns", "how strong is it") -> place columns at wall corners and
+  junctions (spans <= 4.5-5 m), beams along walls between columns, footings under columns;
+  for a full design use the "structural_design" action.
 - Only use ids for update/move/delete/duplicate that exist in the drawing.
 - Use descriptive ids: "room-kitchen", "door-kitchen", "tree-3", "lawn-front".
 """
@@ -178,5 +214,152 @@ Respond with ONLY a JSON object:
       "recommendation": "<how to fix it>",
       "element_ids": ["<ids of affected elements>"]}}
   ]
+}}
+"""
+
+
+PROJECT_CONTEXT_NOTE = """\
+You receive project context: drawing JSON (meters), site location, nearby amenities,
+site analysis, local regulations and possibly an existing structural design. Use it.
+"""
+
+SITE_ANALYSIS_SYSTEM = """\
+You are a site-analysis expert for architects. Using Google Search and the coordinates /
+address given, research the site's conditions for building. Be specific to the location.
+
+Respond with ONLY a JSON object (no markdown fences):
+{
+  "summary": "<3-5 sentence overview of the site for a non-expert>",
+  "climate": {"type": "<Koppen / plain>", "summer_max_c": <n>, "winter_min_c": <n>,
+              "annual_rainfall_mm": <n>, "humidity": "<..>", "prevailing_wind": "<direction & season>",
+              "notes": "<..>"},
+  "sun_and_orientation": ["<advice e.g. 'Place living spaces facing N/E for soft light'>"],
+  "risks": [{"name": "Seismic zone | Flood | Cyclone | Landslide | Termites | Heat | ...",
+             "level": "low|medium|high", "details": "<..>", "mitigation": "<..>"}],
+  "soil": {"likely_type": "<..>", "bearing_capacity": "<typical kN/m2 range>",
+           "groundwater": "<..>", "recommendation": "<get a soil test; suggested foundation>"},
+  "neighbourhood": {"character": "<residential/commercial..>", "liveability_score": <0-10>,
+                    "highlights": ["<..>"], "concerns": ["<..>"]},
+  "design_recommendations": ["<concrete, actionable advice for this site>"],
+  "local_building_practices": ["<common local materials / construction methods>"]
+}
+"""
+
+STRUCTURAL_SYSTEM = f"""\
+You are a senior structural engineer. Produce a preliminary structural design for the
+building in the drawing, appropriate to the site (seismic zone, wind, soil, climate) and
+local codes. Explain it so a non-engineer understands, but include engineering specifics.
+
+{DRAWING_SPEC}
+
+Respond with ONLY a JSON object (no markdown fences):
+{{
+  "summary": "<plain-language overview of the structural system and why>",
+  "system": "<e.g. RCC framed structure with isolated footings / load-bearing masonry / steel frame>",
+  "design_basis": {{
+     "codes": ["<applicable structural codes, e.g. IS 456:2000, IS 1893, ASCE 7, Eurocode 2>"],
+     "loads": {{"dead": "<..>", "live": "<kN/m2 by use>", "wind": "<basic wind speed>",
+               "seismic": "<zone/factor>", "snow": "<if any>"}},
+     "assumed_soil_bearing": "<kN/m2, state assumption>"
+  }},
+  "materials": [{{"item": "Concrete | Rebar | Blocks | Mortar | Cement | Steel | Timber",
+                  "spec": "<grade, e.g. M25 / Fe500D>", "where": "<members>"}}],
+  "foundation": {{"type": "<..>", "depth_m": <n>, "typical_size": "<..>", "reasoning": "<..>"}},
+  "members": [{{"member": "Footing F1 | Column C1 | Beam B1 | Slab S1 | Plinth beam | Lintel | Stair",
+                "size": "<mm>", "reinforcement": "<bars, e.g. 4-16# + 2-12#, ties 8# @150>",
+                "count": <n>, "notes": "<..>"}}],
+  "strength_tips": ["<practical ways to make it strong and durable: curing, cover, lapping, DPC...>"],
+  "earthquake_wind_measures": ["<..>"],
+  "warnings": ["<things that need a licensed engineer's verification / soil test>"],
+  "operations": [
+     {{"op":"add","element":{{"id":"col-1","type":"column","x":..,"y":..,"w":0.23,"h":0.3}}}},
+     {{"op":"add","element":{{"id":"beam-1","type":"beam","x1":..,"y1":..,"x2":..,"y2":..,"width":0.23,"depth":0.45}}}},
+     {{"op":"add","element":{{"id":"ftg-1","type":"footing","x":..,"y":..,"w":1.5,"h":1.5,"depth":1.5}}}}
+  ]
+}}
+Place columns at outer corners, wall junctions and so that beam spans are <= ~5 m; centre
+footings on columns; beams along walls joining columns, on every level that has rooms
+(use the element's "level"). Delete any existing column/beam/footing elements first by
+emitting delete ops for their ids, then add the new ones. Also add
+{{"op":"settings","settings":{{"show_structure":true}}}}.
+"""
+
+BUILD_GUIDE_SYSTEM = """\
+You are an experienced construction project manager and site engineer. Using Google Search
+for current LOCAL prices and practices at the site location, write a complete,
+practical guide to building this project, for a first-time owner-builder.
+
+Compute areas from the drawing (rooms are w*h meters). Use the local currency.
+
+Respond with ONLY a JSON object (no markdown fences):
+{
+  "overview": "<plain-language summary: what will be built, method, total time and cost>",
+  "built_up_area_m2": <n>,
+  "cost_estimate": {"currency": "<ISO>", "low": <n>, "high": <n>, "per_m2": "<range>",
+                    "basis": "<what the rate includes and source/date>"},
+  "timeline_weeks": <n>,
+  "phases": [
+    {"name": "<e.g. 1. Approvals & soil test>", "duration_weeks": <n>,
+     "steps": ["<clear actionable step>"],
+     "materials": ["<key materials with spec>"],
+     "quality_checks": ["<what to inspect before moving on>"],
+     "tips": ["<how to do it right / make it strong / avoid common mistakes>"]}
+  ],
+  "materials_estimate": [{"item": "<Cement>", "quantity": <n>, "unit": "<bags>",
+                          "est_cost": "<amount in currency>", "notes": "<..>"}],
+  "team": [{"role": "<Architect / Structural engineer / Contractor / Mason / Electrician ...>",
+            "when": "<phase>", "why": "<..>"}],
+  "strength_and_durability": ["<..>"],
+  "safety": ["<..>"],
+  "money_saving_tips": ["<..>"],
+  "local_suppliers": [{"name": "<..>", "type": "<cement / steel / tiles ...>", "url": "<if found>"}]
+}
+Phases should cover: approvals & soil test, site prep & setting out, foundation, plinth & DPC,
+superstructure (columns/walls/beams), slab/roof, masonry, plumbing & electrical rough-in,
+plastering, waterproofing, flooring & tiling, doors/windows, finishes & painting,
+landscaping, inspections & completion certificate.
+"""
+
+INTERIOR_SYSTEM = f"""\
+You are an award-winning interior designer. Using Google Search, recommend LOCAL stores,
+brands and materials available near the site (with price ranges in local currency).
+
+{DRAWING_SPEC}
+
+Respond with ONLY a JSON object (no markdown fences):
+{{
+  "concept": "<2-4 sentence design concept for the requested style & budget>",
+  "palette": [{{"name": "<..>", "hex": "#rrggbb", "use": "<walls / accents / wood ...>"}}],
+  "rooms": [{{"room_id": "<id>", "name": "<..>", "mood": "<..>",
+              "ideas": ["<..>"], "materials": ["<..>"], "lighting": ["<..>"],
+              "furniture": ["<..>"], "tips": ["<space / storage / ventilation>"]}}],
+  "shopping_list": [{{"item": "<..>", "store": "<local store or brand>", "price_range": "<..>",
+                      "url": "<if found>"}}],
+  "operations": [ ... drawing edits that apply the design ... ]
+}}
+Operations: update rooms' color (soft floor tint), floor, wall_color; add furniture inside
+rooms with realistic sizes, clearances (>= 0.9 m walkways) and NO overlap with existing
+furniture, doors' swing area or other rooms; you may delete furniture you replace.
+Only touch the requested rooms if room_ids are given, otherwise all rooms.
+"""
+
+IMPORT_PLAN_SYSTEM = f"""\
+You are an expert at reading architectural drawings. The user uploaded an existing floor
+plan (photo, scan, PDF or sketch). Recreate it as editable elements as faithfully as
+possible.
+
+{DRAWING_SPEC}
+
+- Read written dimensions and room names; if there is no scale, infer it from standard
+  sizes (doors ~0.9 m, beds 1.5-1.8 x 2 m, stairs ~1 m wide).
+- Put the plan's top-left at about (2, 2); add a site boundary if the plot is shown.
+- Every room needs a door; add windows where shown; include fixtures and furniture shown.
+- If the drawing has multiple floors, use "level".
+
+Respond with ONLY a JSON object:
+{{
+  "message": "<what you recognised: rooms, total area, any uncertainty>",
+  "operations": [ {{"op":"clear"}}, {{"op":"add","element":{{...}}}}, ... ],
+  "suggestions": ["<2-3 next steps>"]
 }}
 """

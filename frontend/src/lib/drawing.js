@@ -13,6 +13,13 @@ export const DEFAULT_SETTINGS = {
   sky: 'day',
   active_level: 0,
   style: '',
+  exterior_material: 'plaster',
+  roof_material: 'tiles',
+  north_angle: 0,
+  show_structure: false,
+  month: new Date().getMonth() + 1,
+  weather: 'clear',
+  season: 'auto',
 }
 
 export const emptyDrawing = () => ({
@@ -22,8 +29,9 @@ export const emptyDrawing = () => ({
   elements: [],
 })
 
-export const RECT_TYPES = ['site', 'room', 'stair', 'furniture', 'lawn', 'garden_bed', 'pool', 'path']
-export const LINE_TYPES = ['wall', 'hedge', 'fence', 'dimension']
+export const RECT_TYPES = ['site', 'room', 'stair', 'furniture', 'lawn', 'garden_bed', 'pool', 'path', 'column', 'footing']
+export const LINE_TYPES = ['wall', 'hedge', 'fence', 'dimension', 'beam']
+export const STRUCTURE_TYPES = ['column', 'beam', 'footing']
 export const OPENING_TYPES = ['door', 'window']
 export const CIRCLE_TYPES = ['tree', 'shrub']
 export const LANDSCAPE_TYPES = ['tree', 'shrub', 'lawn', 'garden_bed', 'hedge', 'pool', 'path', 'fence']
@@ -35,6 +43,8 @@ export const FLOOR_COLORS = {
   carpet: '#b9a89a',
   concrete: '#b7b5b0',
   stone: '#a8a39a',
+  terrazzo: '#d9d3c7',
+  herringbone: '#b98a5a',
 }
 
 export const PATH_COLORS = {
@@ -63,6 +73,14 @@ export const FURNITURE_KINDS = {
   bookshelf: { w: 1.2, h: 0.35, z: 2.0, color: '#8a6a4a' },
   plant_pot: { w: 0.5, h: 0.5, z: 0.9, color: '#4f8a3c' },
   car: { w: 1.9, h: 4.6, z: 1.45, color: '#5470a8' },
+  armchair: { w: 0.85, h: 0.85, z: 0.85, color: '#c48a5a' },
+  coffee_table: { w: 1.1, h: 0.6, z: 0.42, color: '#7a5a3d' },
+  nightstand: { w: 0.5, h: 0.4, z: 0.55, color: '#a0754d' },
+  dresser: { w: 1.2, h: 0.5, z: 0.85, color: '#a0754d' },
+  rug: { w: 2.0, h: 1.4, z: 0.01, color: '#b8a48a' },
+  floor_lamp: { w: 0.4, h: 0.4, z: 1.6, color: '#e9d9b5' },
+  kitchen_island: { w: 1.8, h: 0.9, z: 0.9, color: '#e7e2da' },
+  washing_machine: { w: 0.6, h: 0.6, z: 0.85, color: '#eef0f2' },
 }
 
 export const ROOM_PALETTE = ['#f6e7c1', '#dbe9f6', '#e4f2dc', '#f6dede', '#ece0f5', '#fdf0d5', '#e0f0ee']
@@ -130,6 +148,12 @@ export function makeElement(type, props, drawing) {
       return { ...base, steps: 16, rotation: 0, ...props }
     case 'text':
       return { ...base, text: 'Label', size: 0.4, ...props }
+    case 'column':
+      return { ...base, w: 0.23, h: 0.3, ...props }
+    case 'beam':
+      return { ...base, width: 0.23, depth: 0.45, ...props }
+    case 'footing':
+      return { ...base, level: 0, depth: 1.5, ...props }
     default:
       return { ...base, ...props }
   }
@@ -360,6 +384,9 @@ export function applyOperations(drawing, operations) {
         if (op.mode) ui.view = op.mode
         if (op.camera) { ui.camera = op.camera; ui.view = op.mode || '3d' }
         break
+      case 'action':
+        if (op.action) (ui.actions ||= []).push({ action: op.action, args: op.args || {} })
+        break
       default:
         notes.push(`Unknown operation "${op.op}"`)
     }
@@ -374,6 +401,35 @@ export function describe(el) {
     case 'furniture': return `${(el.kind || 'furniture').replace('_', ' ')}`
     case 'tree': return `${el.kind || ''} tree`.trim()
     case 'text': return `label "${el.text}"`
+    case 'column': return `column ${fmt(num(el.w) * 1000)}×${fmt(num(el.h) * 1000)} mm`
+    case 'beam': return `beam ${fmt(num(el.width, 0.23) * 1000)}×${fmt(num(el.depth, 0.45) * 1000)} mm`
+    case 'footing': return `footing ${fmt(num(el.w))}×${fmt(num(el.h))} m`
     default: return el.type.replace('_', ' ')
+  }
+}
+
+// Construction order used by the "watch it being built" animation.
+export const BUILD_STAGES = [
+  ['footing', 'Foundations'],
+  ['column', 'Columns'],
+  ['floor', 'Plinth & floors'],
+  ['wall', 'Walls'],
+  ['beam', 'Beams & slabs'],
+  ['opening', 'Doors & windows'],
+  ['roof', 'Roof'],
+  ['interior', 'Interiors'],
+  ['landscape', 'Landscaping'],
+]
+export function buildStage(type) {
+  switch (type) {
+    case 'footing': return 0
+    case 'column': return 1
+    case 'room': case 'stair': return 2
+    case 'wall': return 3
+    case 'beam': return 4
+    case 'door': case 'window': return 5
+    case 'roof': return 6
+    case 'furniture': return 7
+    default: return LANDSCAPE_TYPES.includes(type) ? 8 : 8
   }
 }

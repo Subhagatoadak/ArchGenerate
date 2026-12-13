@@ -23,7 +23,8 @@ class Drawing(BaseModel):
 
 
 OperationKind = Literal[
-    "add", "update", "delete", "clear", "move", "duplicate", "settings", "set_location", "view"
+    "add", "update", "delete", "clear", "move", "duplicate", "settings", "set_location", "view",
+    "action",
 ]
 
 
@@ -41,8 +42,10 @@ class Operation(BaseModel):
     new_id: str | None = None  # duplicate
     settings: dict[str, Any] | None = None  # settings
     location: dict[str, Any] | None = None  # set_location
-    mode: Literal["2d", "3d"] | None = None  # view
+    mode: Literal["2d", "3d", "map"] | None = None  # view
     camera: str | None = None  # view (3D camera preset)
+    action: str | None = None  # action: run an app feature (structural_design, build_guide, ...)
+    args: dict[str, Any] | None = None  # action arguments
 
 
 # ---------------------------------------------------------------------------
@@ -117,12 +120,17 @@ class ChatRequest(BaseModel):
     drawing: Drawing
     selected_ids: list[str] = Field(default_factory=list)
     regulations: RegulationsResponse | None = None
+    site: dict[str, Any] | None = None
+    nearby: list[dict[str, Any]] | None = None
+    site_analysis: dict[str, Any] | None = None
+    structural: dict[str, Any] | None = None
 
 
 class ChatResponse(BaseModel):
     message: str
     operations: list[Operation] = Field(default_factory=list)
     suggestions: list[str] = Field(default_factory=list)
+    sources: list["Source"] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -147,3 +155,61 @@ class ComplianceResponse(BaseModel):
     overall: str = ""
     score: int | None = None
     issues: list[ComplianceIssue] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Site / maps
+# ---------------------------------------------------------------------------
+
+
+class Site(BaseModel):
+    lat: float
+    lon: float
+    address: str = ""
+    country: str = ""
+    state: str = ""
+    city: str = ""
+
+
+class NearbyRequest(BaseModel):
+    lat: float
+    lon: float
+    categories: list[str] | None = None
+
+
+class ProjectContext(BaseModel):
+    """Everything known about the project, shared by the AI endpoints."""
+
+    drawing: Drawing
+    site: Site | None = None
+    nearby: list[dict[str, Any]] | None = None
+    site_analysis: dict[str, Any] | None = None
+    regulations: RegulationsResponse | None = None
+    structural: dict[str, Any] | None = None
+    preferences: str = ""
+
+
+class SiteAnalysisRequest(BaseModel):
+    site: Site
+    nearby: list[dict[str, Any]] | None = None
+    building_type: str = ""
+
+
+class InteriorRequest(ProjectContext):
+    style: str = "Modern warm"
+    budget: str = "Mid-range"
+    room_ids: list[str] = Field(default_factory=list)
+
+
+class ImportPlanRequest(BaseModel):
+    attachments: list[Attachment]
+    notes: str = ""
+    drawing: Drawing | None = None
+
+
+class AIResult(BaseModel):
+    """Generic AI report: a JSON document, optional drawing edits and web sources."""
+
+    report: dict[str, Any] = Field(default_factory=dict)
+    operations: list[Operation] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)

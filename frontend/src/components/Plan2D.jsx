@@ -224,8 +224,9 @@ const Plan2D = forwardRef(function Plan2D(
   const selSet = new Set(selected)
   const hiSet = new Set(highlight)
   const single = selected.length === 1 ? drawing.elements.find((e) => e.id === selected[0]) : null
-  const order = ['site', 'lawn', 'path', 'pool', 'garden_bed', 'room', 'stair', 'furniture', 'hedge', 'fence', 'shrub', 'tree', 'dimension', 'text']
-  const sorted = visible.filter((e) => e.type !== 'door' && e.type !== 'window').sort((p, q) => order.indexOf(p.type) - order.indexOf(q.type))
+  const order = ['site', 'lawn', 'path', 'pool', 'garden_bed', 'room', 'footing', 'stair', 'furniture', 'hedge', 'fence', 'shrub', 'tree', 'beam', 'column', 'dimension', 'text']
+  const showStruct = !!settings.show_structure
+  const sorted = visible.filter((e) => e.type !== 'door' && e.type !== 'window' && (showStruct || !['column', 'beam', 'footing'].includes(e.type))).sort((p, q) => order.indexOf(p.type) - order.indexOf(q.type))
   const cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair'
 
   return (
@@ -293,6 +294,7 @@ const Plan2D = forwardRef(function Plan2D(
         {draft && <Draft draft={draft} px={px} />}
       </g>
       <ScaleBar scale={view.scale} height={size.h} />
+      <NorthArrow angle={num(settings.north_angle)} x={size.w - 44} y={size.h - 54} />
     </svg>
   )
 })
@@ -405,6 +407,22 @@ function Element({ el, px, settings, selected }) {
         </g>
       )
     }
+    case 'column':
+      return (
+        <g {...common}>
+          <rect x={x} y={y} width={num(el.w, 0.23)} height={num(el.h, 0.3)} fill="#4b5563" stroke="#111" strokeWidth={px} />
+          <line x1={x} y1={y} x2={x + num(el.w, 0.23)} y2={y + num(el.h, 0.3)} stroke="#d1d5db" strokeWidth={px} />
+        </g>
+      )
+    case 'beam':
+      return (
+        <g {...common}>
+          <line x1={num(el.x1)} y1={num(el.y1)} x2={num(el.x2)} y2={num(el.y2)} stroke="#9333ea" strokeWidth={num(el.width, 0.23)} opacity="0.35" />
+          <line x1={num(el.x1)} y1={num(el.y1)} x2={num(el.x2)} y2={num(el.y2)} stroke="#7e22ce" strokeWidth={1.5 * px} strokeDasharray={`${8 * px} ${4 * px}`} />
+        </g>
+      )
+    case 'footing':
+      return <rect {...common} x={x} y={y} width={w} height={h} fill="rgba(234,88,12,0.08)" stroke="#ea580c" strokeWidth={1.5 * px} strokeDasharray={`${5 * px} ${3 * px}`} />
     case 'text':
       return <text {...common} x={x} y={y} fontSize={num(el.size, 0.4)} fill={el.color || '#222'} fontWeight="600">{el.text}</text>
     default:
@@ -427,6 +445,9 @@ function Furniture({ el, px, common }) {
   else if (kind === 'stove') extra = [0.25, 0.75].flatMap((fx) => [0.25, 0.75].map((fy) => <circle key={`${fx}${fy}`} cx={x + w * fx} cy={y + h * fy} r={Math.min(w, h) * 0.15} {...s} />))
   else if (kind === 'table') extra = <><circle cx={x + w * 0.2} cy={y - 0.25} r={0.2} {...s} /><circle cx={x + w * 0.8} cy={y - 0.25} r={0.2} {...s} /><circle cx={x + w * 0.2} cy={y + h + 0.25} r={0.2} {...s} /><circle cx={x + w * 0.8} cy={y + h + 0.25} r={0.2} {...s} /></>
   else if (kind === 'plant_pot') return <g {...common}><circle cx={x + w / 2} cy={y + h / 2} r={Math.min(w, h) / 2} fill="#5c9a3c" stroke="#2e5a31" strokeWidth={px} /></g>
+  else if (kind === 'rug') return <g {...common} transform={rot(el, x + w / 2, y + h / 2)}><rect x={x} y={y} width={w} height={h} fill={color} opacity="0.6" stroke="#8a7a66" strokeWidth={px} strokeDasharray={`${3 * px} ${2 * px}`} rx={0.05} /></g>
+  else if (kind === 'armchair') extra = <><rect x={x} y={y} width={w} height={h * 0.25} {...s} /><rect x={x} y={y} width={0.15} height={h} {...s} /><rect x={x + w - 0.15} y={y} width={0.15} height={h} {...s} /></>
+  else if (kind === 'floor_lamp') return <g {...common}><circle cx={x + w / 2} cy={y + h / 2} r={Math.min(w, h) / 2} fill="#fff6d8" stroke="#a08a50" strokeWidth={px} /><circle cx={x + w / 2} cy={y + h / 2} r={0.05} fill="#a08a50" /></g>
   else if (kind === 'shower') extra = <><line x1={x} y1={y} x2={x + w} y2={y + h} {...s} /><line x1={x + w} y1={y} x2={x} y2={y + h} {...s} /></>
   return (
     <g {...common} transform={rot(el, x + w / 2, y + h / 2)}>
@@ -549,6 +570,16 @@ function ScaleBar({ scale, height }) {
       <line x1={0} x2={0} y1={-5} y2={5} stroke="#333" strokeWidth="2" />
       <line x1={m * scale} x2={m * scale} y1={-5} y2={5} stroke="#333" strokeWidth="2" />
       <text x={m * scale + 6} y={4} fontSize="11" fill="#333">{m} m</text>
+    </g>
+  )
+}
+
+function NorthArrow({ angle, x, y }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${-angle})`} pointerEvents="none">
+      <circle r="18" fill="#ffffffd9" stroke="#cbd2dc" />
+      <path d="M0 -14 L6 6 L0 2 L-6 6 Z" fill="#e5484d" />
+      <text y="-20" textAnchor="middle" fontSize="11" fontWeight="700" fill="#333" transform={`rotate(${angle} 0 -24)`}>N</text>
     </g>
   )
 }
