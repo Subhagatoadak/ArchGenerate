@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Building2, ClipboardList, Map as MapIcon, Sofa, Sparkles, Play, Download, RefreshCw, Search, CloudSun, MapPin, Thermometer, Snowflake, CloudRain, Wind } from 'lucide-react'
+import { Building2, ClipboardList, Map as MapIcon, Sofa, Sparkles, Play, Download, RefreshCw, Search, CloudSun, MapPin, Thermometer, Snowflake, CloudRain, Wind, Zap, ShieldCheck, AlertTriangle, Info as InfoIcon, Magnet } from 'lucide-react'
 import { AmenityIcon } from './icons'
 
 const Head = ({ icon: Icon, color, title, sub }) => (
@@ -139,16 +139,47 @@ export function SitePanel({ site, onOpenMap, nearby, nearbyLoading, onFindNearby
 }
 
 // ======================================================================= Structure
-export function StructurePanel({ result, loading, error, onRun, showStructure, onToggle, onAsk, hasRooms }) {
+function StructureCheck({ check, onShowIds, onAsk }) {
+  if (!check || !check.stats.columns && !check.stats.beams) return null
+  const { stats, issues } = check
+  const bad = issues.filter((i) => i.level !== 'info')
+  return (
+    <div className={`card check-card ${bad.length ? 'warn' : 'ok'}`}>
+      <h4>{bad.length ? <AlertTriangle size={15} /> : <ShieldCheck size={15} />} Structure check {bad.length ? `· ${bad.length} to fix` : '· looks good'}</h4>
+      <div className="mini-stats">
+        <span><b>{stats.columns}</b> columns</span><span><b>{stats.beams}</b> beams</span><span><b>{stats.footings}</b> footings</span><span><b>{stats.maxSpan.toFixed(1)} m</b> max span</span>
+      </div>
+      {issues.slice(0, 8).map((i, k) => (
+        <div key={k} className={`issue ${i.level === 'error' ? 'violation' : i.level}`}>
+          <div>{i.level === 'info' ? <InfoIcon size={12} /> : <AlertTriangle size={12} />} {i.text}</div>
+          <div className="row">
+            {i.ids.length > 0 && <button className="link" onClick={() => onShowIds(i.ids)}>Show</button>}
+            <button className="link" onClick={() => onAsk(`Fix this structural issue: ${i.text}`)}>Fix it with AI</button>
+          </div>
+        </div>
+      ))}
+      {issues.length > 8 && <p className="muted small">and {issues.length - 8} more</p>}
+    </div>
+  )
+}
+
+export function StructurePanel({ result, loading, error, onRun, showStructure, onToggle, onAsk, hasRooms, onAuto, check, keepAligned, onToggleAligned, onShowIds }) {
   const r = result?.report
   return (
     <div className="studio">
       <Head icon={Building2} color="#6366f1" title="Structural design" sub="Foundations, columns, beams and slabs sized for your site's soil, earthquakes and wind, then drawn on your plan." />
       <div className="row">
-        <button className="btn primary lg" disabled={loading || !hasRooms} onClick={onRun}>{loading ? 'Engineering…' : result ? '↻ Redesign structure' : 'Design the structure'}</button>
-        {result && <button className={showStructure ? 'on' : ''} onClick={onToggle}>{showStructure ? 'Hide' : 'Show'} structure</button>}
+        <button className="btn primary lg" disabled={loading || !hasRooms} onClick={onRun}>{loading ? 'Engineering…' : result ? '↻ Redesign with AI' : 'Design it with AI'}</button>
+        <button className="btn" disabled={!hasRooms} onClick={onAuto} title="Instant: columns at corners & junctions (max 4.5 m apart), beams along walls, footings below"><Zap size={14} /> Instant frame</button>
+      </div>
+      <div className="row">
+        <button className={showStructure ? 'on' : ''} onClick={onToggle}>{showStructure ? 'Hide' : 'Show'} structure</button>
+        <button className={keepAligned ? 'on' : ''} onClick={onToggleAligned} title="When you move or resize rooms and walls, columns, beams and footings on them move too">
+          <Magnet size={14} /> {keepAligned ? 'Staying aligned' : 'Alignment off'}
+        </button>
       </div>
       {!hasRooms && <p className="muted small">Add rooms first, or ask the chat to design a building.</p>}
+      <StructureCheck check={check} onShowIds={onShowIds} onAsk={onAsk} />
       {error && <div className="error-box">{error}</div>}
       {loading && <Loading text="Checking codes, loads and soil; placing columns, beams and footings…" />}
       {r && !loading && (

@@ -1,0 +1,3424 @@
+{
+ "$comment": "Generated from backend/app/schema.py by `uv run python -m app.schema`. Do not edit.",
+ "elements": {
+  "beam": {
+   "additionalProperties": true,
+   "properties": {
+    "depth": {
+     "anyOf": [
+      {
+       "maximum": 4,
+       "minimum": 0.1,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Depth"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "beam",
+     "title": "Type",
+     "type": "string"
+    },
+    "width": {
+     "anyOf": [
+      {
+       "maximum": 2,
+       "minimum": 0.1,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Width"
+    },
+    "x1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X1",
+     "type": "number",
+     "unit": "length"
+    },
+    "x2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X2",
+     "type": "number",
+     "unit": "length"
+    },
+    "y1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y1",
+     "type": "number",
+     "unit": "length"
+    },
+    "y2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y2",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "type"
+   ],
+   "title": "Beam",
+   "type": "object"
+  },
+  "column": {
+   "additionalProperties": true,
+   "properties": {
+    "h": {
+     "maximum": 3,
+     "minimum": 0.1,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 60,
+       "minimum": 1,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "column",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "maximum": 3,
+     "minimum": 0.1,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Column",
+   "type": "object"
+  },
+  "dimension": {
+   "additionalProperties": true,
+   "properties": {
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "dimension",
+     "title": "Type",
+     "type": "string"
+    },
+    "x1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X1",
+     "type": "number",
+     "unit": "length"
+    },
+    "x2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X2",
+     "type": "number",
+     "unit": "length"
+    },
+    "y1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y1",
+     "type": "number",
+     "unit": "length"
+    },
+    "y2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y2",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "type"
+   ],
+   "title": "Dimension",
+   "type": "object"
+  },
+  "door": {
+   "additionalProperties": true,
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 8,
+       "minimum": 1.5,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "default": 0,
+     "maximum": 360,
+     "minimum": -360,
+     "title": "Rotation",
+     "type": "number"
+    },
+    "swing": {
+     "anyOf": [
+      {
+       "enum": [
+        "left",
+        "right"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Swing"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "door",
+     "title": "Type",
+     "type": "string"
+    },
+    "width": {
+     "default": 0.9,
+     "maximum": 6,
+     "minimum": 0.5,
+     "title": "Width",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "type"
+   ],
+   "title": "Door",
+   "type": "object"
+  },
+  "fence": {
+   "additionalProperties": true,
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 6,
+       "minimum": 0.3,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "fence",
+     "title": "Type",
+     "type": "string"
+    },
+    "x1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X1",
+     "type": "number",
+     "unit": "length"
+    },
+    "x2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X2",
+     "type": "number",
+     "unit": "length"
+    },
+    "y1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y1",
+     "type": "number",
+     "unit": "length"
+    },
+    "y2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y2",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "type"
+   ],
+   "title": "Fence",
+   "type": "object"
+  },
+  "footing": {
+   "additionalProperties": true,
+   "properties": {
+    "depth": {
+     "anyOf": [
+      {
+       "maximum": 15,
+       "minimum": 0.3,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Depth"
+    },
+    "h": {
+     "maximum": 12,
+     "minimum": 0.3,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "footing",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "maximum": 12,
+     "minimum": 0.3,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Footing",
+   "type": "object"
+  },
+  "furniture": {
+   "additionalProperties": true,
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "h": {
+     "maximum": 20,
+     "minimum": 0.1,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "default": "table",
+     "enum": [
+      "bed",
+      "sofa",
+      "table",
+      "chair",
+      "desk",
+      "wardrobe",
+      "toilet",
+      "sink",
+      "shower",
+      "bathtub",
+      "kitchen_counter",
+      "stove",
+      "fridge",
+      "tv",
+      "bookshelf",
+      "plant_pot",
+      "car",
+      "armchair",
+      "coffee_table",
+      "nightstand",
+      "dresser",
+      "rug",
+      "floor_lamp",
+      "kitchen_island",
+      "washing_machine"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "furniture",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "maximum": 20,
+     "minimum": 0.1,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Furniture",
+   "type": "object"
+  },
+  "garden_bed": {
+   "additionalProperties": true,
+   "properties": {
+    "h": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "plants": {
+     "anyOf": [
+      {
+       "maxLength": 400,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Plants"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "garden_bed",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "GardenBed",
+   "type": "object"
+  },
+  "hedge": {
+   "additionalProperties": true,
+   "properties": {
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 10,
+       "minimum": 0.2,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "thickness": {
+     "anyOf": [
+      {
+       "maximum": 5,
+       "minimum": 0.1,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Thickness"
+    },
+    "type": {
+     "const": "hedge",
+     "title": "Type",
+     "type": "string"
+    },
+    "x1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X1",
+     "type": "number",
+     "unit": "length"
+    },
+    "x2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X2",
+     "type": "number",
+     "unit": "length"
+    },
+    "y1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y1",
+     "type": "number",
+     "unit": "length"
+    },
+    "y2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y2",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "type"
+   ],
+   "title": "Hedge",
+   "type": "object"
+  },
+  "lawn": {
+   "additionalProperties": true,
+   "properties": {
+    "h": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "lawn",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Lawn",
+   "type": "object"
+  },
+  "path": {
+   "additionalProperties": true,
+   "properties": {
+    "h": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "material": {
+     "anyOf": [
+      {
+       "enum": [
+        "paving",
+        "gravel",
+        "wood",
+        "concrete",
+        "brick"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Material"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "path",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Path_",
+   "type": "object"
+  },
+  "pool": {
+   "additionalProperties": true,
+   "properties": {
+    "h": {
+     "maximum": 100,
+     "minimum": 0.5,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "pool",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "maximum": 100,
+     "minimum": 0.5,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Pool",
+   "type": "object"
+  },
+  "room": {
+   "additionalProperties": true,
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "floor": {
+     "anyOf": [
+      {
+       "enum": [
+        "wood",
+        "tile",
+        "marble",
+        "carpet",
+        "concrete",
+        "stone",
+        "terrazzo",
+        "herringbone"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Floor"
+    },
+    "h": {
+     "maximum": 500,
+     "minimum": 0.5,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 30,
+       "minimum": 1.8,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "roof": {
+     "anyOf": [
+      {
+       "enum": [
+        "",
+        "flat",
+        "gable",
+        "none"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Roof"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "room",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "maximum": 500,
+     "minimum": 0.5,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "wall_color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Wall Color"
+    },
+    "wall_material": {
+     "anyOf": [
+      {
+       "enum": [
+        "",
+        "plaster",
+        "brick",
+        "stone",
+        "wood",
+        "concrete"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Wall Material"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Room",
+   "type": "object"
+  },
+  "shrub": {
+   "additionalProperties": true,
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "radius": {
+     "default": 0.6,
+     "maximum": 6,
+     "minimum": 0.1,
+     "title": "Radius",
+     "type": "number",
+     "unit": "length"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "shrub",
+     "title": "Type",
+     "type": "string"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "type"
+   ],
+   "title": "Shrub",
+   "type": "object"
+  },
+  "site": {
+   "additionalProperties": true,
+   "properties": {
+    "h": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "label": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Label"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "site",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "exclusiveMinimum": 0,
+     "maximum": 2000,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Site",
+   "type": "object"
+  },
+  "stair": {
+   "additionalProperties": true,
+   "properties": {
+    "h": {
+     "maximum": 40,
+     "minimum": 0.6,
+     "title": "H",
+     "type": "number",
+     "unit": "length"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "anyOf": [
+      {
+       "maximum": 360,
+       "minimum": -360,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rotation"
+    },
+    "steps": {
+     "anyOf": [
+      {
+       "maximum": 80,
+       "minimum": 2,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Steps"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "stair",
+     "title": "Type",
+     "type": "string"
+    },
+    "w": {
+     "maximum": 20,
+     "minimum": 0.6,
+     "title": "W",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "type"
+   ],
+   "title": "Stair",
+   "type": "object"
+  },
+  "text": {
+   "additionalProperties": true,
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "size": {
+     "anyOf": [
+      {
+       "maximum": 20,
+       "minimum": 0.05,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Size"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "text": {
+     "maxLength": 300,
+     "minLength": 1,
+     "title": "Text",
+     "type": "string"
+    },
+    "type": {
+     "const": "text",
+     "title": "Type",
+     "type": "string"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "type",
+    "text"
+   ],
+   "title": "Text",
+   "type": "object"
+  },
+  "tree": {
+   "additionalProperties": true,
+   "properties": {
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 60,
+       "minimum": 0.5,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "anyOf": [
+      {
+       "enum": [
+        "deciduous",
+        "conifer",
+        "palm",
+        "fruit",
+        "flowering"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Kind"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "radius": {
+     "default": 1.8,
+     "maximum": 25,
+     "minimum": 0.2,
+     "title": "Radius",
+     "type": "number",
+     "unit": "length"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "tree",
+     "title": "Type",
+     "type": "string"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "type"
+   ],
+   "title": "Tree",
+   "type": "object"
+  },
+  "wall": {
+   "additionalProperties": true,
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "pattern": "^#[0-9a-fA-F]{6}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Color"
+    },
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 60,
+       "minimum": 0.3,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "thickness": {
+     "anyOf": [
+      {
+       "maximum": 2,
+       "minimum": 0.05,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Thickness"
+    },
+    "type": {
+     "const": "wall",
+     "title": "Type",
+     "type": "string"
+    },
+    "x1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X1",
+     "type": "number",
+     "unit": "length"
+    },
+    "x2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X2",
+     "type": "number",
+     "unit": "length"
+    },
+    "y1": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y1",
+     "type": "number",
+     "unit": "length"
+    },
+    "y2": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y2",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "type"
+   ],
+   "title": "Wall",
+   "type": "object"
+  },
+  "window": {
+   "additionalProperties": true,
+   "properties": {
+    "height": {
+     "anyOf": [
+      {
+       "maximum": 10,
+       "minimum": 0.2,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Height"
+    },
+    "hidden": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Hidden"
+    },
+    "id": {
+     "maxLength": 80,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:\\-]+$",
+     "title": "Id",
+     "type": "string"
+    },
+    "level": {
+     "default": 0,
+     "maximum": 50,
+     "minimum": 0,
+     "title": "Level",
+     "type": "integer"
+    },
+    "locked": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Locked"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "maxLength": 120,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "maxLength": 4000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
+    },
+    "rotation": {
+     "default": 0,
+     "maximum": 360,
+     "minimum": -360,
+     "title": "Rotation",
+     "type": "number"
+    },
+    "sill": {
+     "anyOf": [
+      {
+       "maximum": 6,
+       "minimum": 0,
+       "type": "number",
+       "unit": "length"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Sill"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "maxLength": 24,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "type": {
+     "const": "window",
+     "title": "Type",
+     "type": "string"
+    },
+    "width": {
+     "default": 1.5,
+     "maximum": 12,
+     "minimum": 0.3,
+     "title": "Width",
+     "type": "number",
+     "unit": "length"
+    },
+    "x": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "X",
+     "type": "number",
+     "unit": "length"
+    },
+    "y": {
+     "maximum": 10000,
+     "minimum": -10000,
+     "title": "Y",
+     "type": "number",
+     "unit": "length"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "type"
+   ],
+   "title": "Window",
+   "type": "object"
+  }
+ },
+ "settings": {
+  "additionalProperties": true,
+  "description": "Drawing settings: every field optional; unknown keys are kept.",
+  "properties": {
+   "active_level": {
+    "anyOf": [
+     {
+      "maximum": 50,
+      "minimum": 0,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Active Level"
+   },
+   "exterior_material": {
+    "anyOf": [
+     {
+      "enum": [
+       "plaster",
+       "brick",
+       "stone",
+       "wood",
+       "concrete"
+      ],
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Exterior Material"
+   },
+   "ground_color": {
+    "anyOf": [
+     {
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Ground Color"
+   },
+   "keep_structure_aligned": {
+    "anyOf": [
+     {
+      "type": "boolean"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Keep Structure Aligned"
+   },
+   "month": {
+    "anyOf": [
+     {
+      "maximum": 12,
+      "minimum": 1,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Month"
+   },
+   "name": {
+    "anyOf": [
+     {
+      "maxLength": 160,
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Name"
+   },
+   "north_angle": {
+    "anyOf": [
+     {
+      "maximum": 360,
+      "minimum": -360,
+      "type": "number"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "North Angle"
+   },
+   "roof_color": {
+    "anyOf": [
+     {
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Roof Color"
+   },
+   "roof_material": {
+    "anyOf": [
+     {
+      "enum": [
+       "tiles",
+       "metal",
+       "slate",
+       "concrete"
+      ],
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Roof Material"
+   },
+   "roof_style": {
+    "anyOf": [
+     {
+      "enum": [
+       "flat",
+       "gable"
+      ],
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Roof Style"
+   },
+   "season": {
+    "anyOf": [
+     {
+      "enum": [
+       "auto",
+       "spring",
+       "summer",
+       "autumn",
+       "winter"
+      ],
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Season"
+   },
+   "show_roof": {
+    "anyOf": [
+     {
+      "type": "boolean"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Show Roof"
+   },
+   "show_structure": {
+    "anyOf": [
+     {
+      "type": "boolean"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Show Structure"
+   },
+   "time_of_day": {
+    "anyOf": [
+     {
+      "maximum": 24,
+      "minimum": 0,
+      "type": "number"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Time Of Day"
+   },
+   "units": {
+    "anyOf": [
+     {
+      "enum": [
+       "m",
+       "cm",
+       "mm",
+       "ft",
+       "in"
+      ],
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Units"
+   },
+   "wall_color": {
+    "anyOf": [
+     {
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Wall Color"
+   },
+   "wall_height": {
+    "anyOf": [
+     {
+      "maximum": 20,
+      "minimum": 2,
+      "type": "number",
+      "unit": "length"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Wall Height"
+   },
+   "wall_thickness": {
+    "anyOf": [
+     {
+      "maximum": 1.5,
+      "minimum": 0.05,
+      "type": "number",
+      "unit": "length"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Wall Thickness"
+   },
+   "weather": {
+    "anyOf": [
+     {
+      "enum": [
+       "clear",
+       "cloudy",
+       "rain",
+       "snow"
+      ],
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Weather"
+   }
+  },
+  "title": "Settings",
+  "type": "object"
+ }
+}

@@ -124,13 +124,39 @@ class ChatRequest(BaseModel):
     nearby: list[dict[str, Any]] | None = None
     site_analysis: dict[str, Any] | None = None
     structural: dict[str, Any] | None = None
+    want_options: bool = False  # user asked for several alternatives to choose from
+
+
+class ValidateRequest(BaseModel):
+    drawing: dict[str, Any] | None = None
+    element: dict[str, Any] | None = None
+    operations: list[dict[str, Any]] | None = None
+
+
+class MapLinkRequest(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+
+
+class DesignOption(BaseModel):
+    """One alternative the user can preview and pick in the chat."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    title: str
+    summary: str = ""
+    highlights: list[str] = Field(default_factory=list)
+    tradeoffs: list[str] = Field(default_factory=list)
+    est_cost: str = ""
+    operations: list[Operation] = Field(default_factory=list)
 
 
 class ChatResponse(BaseModel):
     message: str
     operations: list[Operation] = Field(default_factory=list)
+    options: list[DesignOption] = Field(default_factory=list)
     suggestions: list[str] = Field(default_factory=list)
     sources: list["Source"] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # validation fixes/skips applied to the AI's edits
 
 
 # ---------------------------------------------------------------------------
@@ -213,3 +239,4 @@ class AIResult(BaseModel):
     report: dict[str, Any] = Field(default_factory=dict)
     operations: list[Operation] = Field(default_factory=list)
     sources: list[Source] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)

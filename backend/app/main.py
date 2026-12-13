@@ -13,14 +13,17 @@ from typing import Any
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from google.genai import types
 from pydantic import ValidationError
 
 from .gemini_client import GeminiError, GeminiService
 from .geo import GeoError, GeoService, nearby_brief
+from .gmaps import GoogleMaps, GoogleMapsError
+from .schema import sanitize_operations, validate_drawing, validate_element
 from .models import (
+    DesignOption,
     AIResult,
     Attachment,
     ChatRequest,
@@ -30,6 +33,8 @@ from .models import (
     ComplianceResponse,
     ImportPlanRequest,
     InteriorRequest,
+    MapLinkRequest,
+    ValidateRequest,
     Location,
     NearbyRequest,
     ProjectContext,
@@ -83,6 +88,15 @@ def _geo() -> GeoService:
     return GeoService()
 
 
+@lru_cache
+def _gmaps() -> GoogleMaps:
+    return GoogleMaps(api_key=os.getenv("GOOGLE_MAPS_API_KEY", ""))
+
+
+def get_gmaps() -> GoogleMaps:
+    return _gmaps()
+
+
 def get_geo() -> GeoService:
     return _geo()
 
@@ -119,6 +133,36 @@ def _items(raw: Any, model) -> list:
 
 def parse_operations(raw: Any) -> list[Operation]:
     return _items(raw, Operation)
+
+
+def clean_operations(raw: Any, drawing: Any) -> tuple[list[Operation], list[str]]:
+    """Parse leniently, then validate every element against the Pydantic schema."""
+    elements = getattr(drawing, "elements", None) or []
+    ops, notes = sanitize_operations(parse_operations(raw), elements)
+    for n in notes:
+        log.info("validation: %s", n)
+    return ops, notes
+
+
+def parse_options(raw: Any, drawing: Any = None) -> list[DesignOption]:
+    """Lenient: keep every option that has a title; drop broken operations inside it."""
+    if not isinstance(raw, list):
+        return []
+    out: list[DesignOption] = []
+    for o in raw[:4]:
+        if not isinstance(o, dict) or not o.get("title"):
+            continue
+        out.append(
+            DesignOption(
+                title=str(o["title"]),
+                summary=str(o.get("summary") or ""),
+                highlights=[str(x) for x in o.get("highlights") or []][:6],
+                tradeoffs=[str(x) for x in o.get("tradeoffs") or []][:4],
+                est_cost=str(o.get("est_cost") or ""),
+                operations=clean_operations(o.get("operations"), drawing)[0],
+            )
+        )
+    return out
 
 
 def _regulations_brief(reg: RegulationsResponse | None) -> str:
@@ -210,11 +254,13 @@ def _ctx(req: ProjectContext) -> str:
     )
 
 
-def _report(gemini: GeminiService, system: str, prompt: str, *, search: bool, temperature: float = 0.3) -> AIResult:
+def _report(
+    gemini: GeminiService, system: str, prompt: str, *, search: bool, temperature: float = 0.3, drawing: Any = None
+) -> AIResult:
     result = _call(gemini.generate_json, system, prompt, use_search=search, temperature=temperature)
     data = dict(result.data)
-    ops = parse_operations(data.pop("operations", None))
-    return AIResult(report=data, operations=ops, sources=_items(result.sources, Source))
+    ops, warnings = clean_operations(data.pop("operations", None), drawing)
+    return AIResult(report=data, operations=ops, sources=_items(result.sources, Source), warnings=warnings)
 
 
 # ---------------------------------------------------------------------------
@@ -223,8 +269,32 @@ def _report(gemini: GeminiService, system: str, prompt: str, *, search: bool, te
 
 
 @app.get("/api/health")
-def health(gemini: GeminiService = Depends(get_gemini)) -> dict[str, Any]:
-    return {"ok": True, "gemini_configured": gemini.configured, "model": gemini.model}
+def health(gemini: GeminiService = Depends(get_gemini), gmaps: GoogleMaps = Depends(get_gmaps)) -> dict[str, Any]:
+    return {
+        "ok": True,
+        "gemini_configured": gemini.configured,
+        "model": gemini.model,
+        "google_maps": gmaps.configured,
+    }
+
+
+@app.post("/api/validate")
+def validate(req: ValidateRequest) -> dict[str, Any]:
+    """Check a drawing, one element, or a list of operations against the shared schema."""
+    out: dict[str, Any] = {}
+    if req.drawing is not None:
+        out.update(validate_drawing(req.drawing))
+    if req.element is not None:
+        clean, notes = validate_element(req.element)
+        out["element"] = clean
+        out["notes"] = notes
+        out.setdefault("valid", clean is not None and not notes)
+    if req.operations is not None:
+        elements = (req.drawing or {}).get("elements") or []
+        ops, notes = sanitize_operations(parse_operations(req.operations), elements)
+        out["operations"] = [o.model_dump(exclude_none=True) for o in ops]
+        out["warnings"] = notes
+    return out
 
 
 @app.post("/api/chat", response_model=ChatResponse)
@@ -254,6 +324,12 @@ def chat(req: ChatRequest, gemini: GeminiService = Depends(get_gemini)) -> ChatR
             structural=req.structural,
         )
         + f"\n\nSELECTED ELEMENT IDS: {json.dumps(req.selected_ids)}"
+        + (
+            "\n\nThe user wants OPTIONS: return 2-3 distinct alternatives in \"options\" "
+            "(each with its own operations) and leave \"operations\" empty."
+            if req.want_options
+            else ""
+        )
         + f"\n\nUSER REQUEST:\n{history[-1].content}"
     )
     parts = [types.Part(text=context), *_attachment_parts(req.attachments)]
@@ -262,15 +338,55 @@ def chat(req: ChatRequest, gemini: GeminiService = Depends(get_gemini)) -> ChatR
     result = _call(gemini.generate_json, CHAT_SYSTEM, contents, use_search=CHAT_WEB_SEARCH, temperature=0.5)
     data = result.data
     suggestions = data.get("suggestions")
+    options = parse_options(data.get("options"), req.drawing)
+    ops, warnings = ([], []) if options else clean_operations(data.get("operations"), req.drawing)
     return ChatResponse(
         message=str(data.get("message") or "Done."),
-        operations=parse_operations(data.get("operations")),
+        operations=ops,
+        warnings=warnings,
+        options=options,
         suggestions=[str(s) for s in suggestions][:4] if isinstance(suggestions, list) else [],
         sources=_items(result.sources, Source)[:8],
     )
 
 
 # ----------------------------------------------------------------- maps
+
+
+@app.post("/api/geo/resolve-url")
+def geo_resolve_url(req: MapLinkRequest, gmaps: GoogleMaps = Depends(get_gmaps)) -> dict[str, Any]:
+    """Turn a Google Maps link (also maps.app.goo.gl short links) into a pin."""
+    try:
+        return gmaps.resolve(req.url)
+    except GoogleMapsError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.get("/api/geo/google-session")
+def geo_google_session(
+    map_type: str = Query("satellite", pattern="^(roadmap|satellite|terrain)$"), gmaps: GoogleMaps = Depends(get_gmaps)
+) -> dict[str, Any]:
+    """Session for Google's Map Tiles API. Only available when GOOGLE_MAPS_API_KEY is set."""
+    if not gmaps.configured:
+        raise HTTPException(status_code=404, detail="Google Maps is not configured (set GOOGLE_MAPS_API_KEY).")
+    try:
+        return gmaps.tile_session(map_type)
+    except GoogleMapsError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+
+
+@app.get("/api/geo/google-tile/{map_type}/{z}/{x}/{y}", include_in_schema=False)
+def geo_google_tile(map_type: str, z: int, x: int, y: int, gmaps: GoogleMaps = Depends(get_gmaps)) -> Response:
+    if map_type not in ("roadmap", "satellite", "terrain") or not (0 <= z <= 22) or not gmaps.configured:
+        raise HTTPException(status_code=404)
+    n = 1 << z
+    if not (0 <= x < n and 0 <= y < n):
+        raise HTTPException(status_code=404)
+    try:
+        body, ctype = gmaps.tile(map_type, z, x, y)
+    except GoogleMapsError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    return Response(body, media_type=ctype, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/api/geo/search")
@@ -309,14 +425,14 @@ def site_analysis(req: SiteAnalysisRequest, gemini: GeminiService = Depends(get_
 def structural(req: ProjectContext, gemini: GeminiService = Depends(get_gemini)) -> AIResult:
     if not any(e.get("type") == "room" for e in req.drawing.elements):
         raise HTTPException(status_code=400, detail="Add some rooms to the plan first.")
-    return _report(gemini, STRUCTURAL_SYSTEM, _ctx(req), search=True, temperature=0.2)
+    return _report(gemini, STRUCTURAL_SYSTEM, _ctx(req), search=True, temperature=0.2, drawing=req.drawing)
 
 
 @app.post("/api/build-guide", response_model=AIResult)
 def build_guide(req: ProjectContext, gemini: GeminiService = Depends(get_gemini)) -> AIResult:
     if not req.drawing.elements:
         raise HTTPException(status_code=400, detail="Design something first.")
-    return _report(gemini, BUILD_GUIDE_SYSTEM, _ctx(req), search=True)
+    return _report(gemini, BUILD_GUIDE_SYSTEM, _ctx(req), search=True, drawing=req.drawing)
 
 
 @app.post("/api/interior", response_model=AIResult)
@@ -328,7 +444,7 @@ def interior(req: InteriorRequest, gemini: GeminiService = Depends(get_gemini)) 
         + f"\n\nSTYLE: {req.style}\nBUDGET: {req.budget}"
         + f"\nROOMS TO DESIGN: {json.dumps(req.room_ids) if req.room_ids else 'all rooms'}"
     )
-    return _report(gemini, INTERIOR_SYSTEM, prompt, search=True, temperature=0.6)
+    return _report(gemini, INTERIOR_SYSTEM, prompt, search=True, temperature=0.6, drawing=req.drawing)
 
 
 @app.post("/api/import-plan", response_model=ChatResponse)
@@ -342,9 +458,11 @@ def import_plan(req: ImportPlanRequest, gemini: GeminiService = Depends(get_gemi
     result = _call(gemini.generate_json, IMPORT_PLAN_SYSTEM, contents, temperature=0.2)
     data = result.data
     suggestions = data.get("suggestions")
+    ops, warnings = clean_operations(data.get("operations"), None)
     return ChatResponse(
         message=str(data.get("message") or "Imported your plan."),
-        operations=parse_operations(data.get("operations")),
+        operations=ops,
+        warnings=warnings,
         suggestions=[str(s) for s in suggestions][:4] if isinstance(suggestions, list) else [],
     )
 

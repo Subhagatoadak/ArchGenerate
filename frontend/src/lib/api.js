@@ -27,4 +27,6 @@ export const api = {
   buildGuide: (body) => post('/api/build-guide', body),
   interior: (body) => post('/api/interior', body),
   importPlan: (body) => post('/api/import-plan', body),
+  validate: (body) => post('/api/validate', body),
+  resolveMapLink: (url) => post('/api/geo/resolve-url', { url }),
 }

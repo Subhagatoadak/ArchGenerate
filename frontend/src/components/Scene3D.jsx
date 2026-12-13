@@ -66,9 +66,10 @@ const Scene3D = forwardRef(function Scene3D(
     },
   }))
 
+  const shown = useMemo(() => drawing.elements.filter((e) => !e.hidden), [drawing.elements])
   const elements = useMemo(
-    () => drawing.elements.filter((e) => maxLevel === undefined || levelOf(e) <= maxLevel),
-    [drawing.elements, maxLevel],
+    () => shown.filter((e) => maxLevel === undefined || levelOf(e) <= maxLevel),
+    [shown, maxLevel],
   )
   const b = useMemo(() => drawingBounds(drawing.elements), [drawing.elements])
   const center = useMemo(() => [b.x + b.w / 2, 0, b.y + b.h / 2], [b])
@@ -119,7 +120,7 @@ const Scene3D = forwardRef(function Scene3D(
         </mesh>
 
         <group ref={modelRef} name={drawing.name}>
-          <Model elements={elements} all={drawing.elements} s={s} selected={selected} onSelect={onSelect}
+          <Model elements={elements} all={shown} s={s} selected={selected} onSelect={onSelect}
             showLabels={showLabels} season={season} xray={xray} />
         </group>
 

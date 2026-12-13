@@ -1,27 +1,44 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   CIRCLE_TYPES, FLOOR_COLORS, FURNITURE_KINDS, LINE_TYPES, PATH_COLORS, RECT_TYPES,
-  area, bounds, drawingBounds, fmt, levelOf, makeElement, num, openingEnds, openingsOnSegment,
+  area, bounds, drawingBounds, levelOf, makeElement, num, openingEnds, openingsOnSegment,
   round, snapOpening, translate, wallSegments,
 } from '../lib/drawing'
+import { cadPrimitives, roomChainPrims, selectionPrims, wallLengthPrims } from '../lib/cad'
+import { fmtArea, fmtLen, niceStep, snapStep } from '../lib/units'
+import { CadPrims } from './CadDrawing'
 
 const RECT_TOOLS = ['room', 'site', 'lawn', 'garden_bed', 'pool', 'path', 'stair']
-const LINE_TOOLS = ['wall', 'hedge', 'fence', 'dimension']
-const SNAP = 0.1
+const LINE_TOOLS = ['wall', 'hedge', 'fence', 'dimension', 'beam']
 
 const Plan2D = forwardRef(function Plan2D(
-  { drawing, selected, setSelected, tool, setTool, onBegin, onReplace, onCommit, highlight = [], level },
+  { drawing, selected, setSelected, tool, setTool, onBegin, onReplace, onCommit, highlight = [], level, onContext, onEdit, readOnly, cad = false, measure = true },
   ref,
 ) {
   const svgRef = useRef(null)
   const [size, setSize] = useState({ w: 800, h: 600 })
   const [view, setView] = useState({ scale: 30, ox: 60, oy: 60 })
   const [draft, setDraft] = useState(null)
+  const [marquee, setMarquee] = useState(null)
   const drag = useRef(null)
   const fitted = useRef(false)
+  const space = useRef(false)
   const settings = drawing.settings || {}
+  const unit = settings.units || drawing.units || 'm'
+  const SNAPU = snapStep(unit)
+  const hudRef = useRef(null)
 
-  const visible = useMemo(() => drawing.elements.filter((e) => levelOf(e) === level), [drawing.elements, level])
+  // hold Space to pan (like design tools)
+  useEffect(() => {
+    const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
+    const down = (e) => { if (e.code === 'Space' && !typing()) { space.current = true; if (svgRef.current) svgRef.current.style.cursor = 'grab'; e.preventDefault() } }
+    const up = (e) => { if (e.code === 'Space') { space.current = false; if (svgRef.current) svgRef.current.style.cursor = '' } }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
+  }, [])
+
+  const visible = useMemo(() => drawing.elements.filter((e) => levelOf(e) === level && !e.hidden), [drawing.elements, level])
   const below = useMemo(
     () => (level > 0 ? drawing.elements.filter((e) => levelOf(e) === level - 1 && !['tree', 'shrub', 'lawn', 'path', 'pool', 'garden_bed', 'hedge', 'fence'].includes(e.type)) : []),
     [drawing.elements, level],
@@ -42,7 +59,16 @@ const Plan2D = forwardRef(function Plan2D(
     setView({ scale: Math.max(scale, 4), ox: pad - b.x * scale + (size.w - pad * 2 - b.w * scale) / 2, oy: pad - b.y * scale + (size.h - pad * 2 - b.h * scale) / 2 })
   }, [drawing.elements, size])
 
-  useImperativeHandle(ref, () => ({ fit, svg: () => svgRef.current }), [fit])
+  const zoomTo = useCallback((ids) => {
+    const els = drawing.elements.filter((e) => ids.includes(e.id))
+    if (!els.length) return
+    const b = drawingBounds(els)
+    const pad = 120
+    const scale = Math.min((size.w - pad * 2) / Math.max(b.w, 2), (size.h - pad * 2) / Math.max(b.h, 2), 90)
+    setView({ scale, ox: size.w / 2 - (b.x + b.w / 2) * scale, oy: size.h / 2 - (b.y + b.h / 2) * scale })
+  }, [drawing.elements, size])
+
+  useImperativeHandle(ref, () => ({ fit, zoomTo, svg: () => svgRef.current }), [fit, zoomTo])
 
   // Fit once when content first appears, and whenever the element count jumps (AI generated a plan).
   const lastCount = useRef(0)
@@ -59,13 +85,22 @@ const Plan2D = forwardRef(function Plan2D(
     const r = svgRef.current.getBoundingClientRect()
     return { x: (evt.clientX - r.left - view.ox) / view.scale, y: (evt.clientY - r.top - view.oy) / view.scale }
   }
-  const snap = (v) => round(v, SNAP)
+  const snap = (v) => round(v, SNAPU)
+  const hud = (p, extra = '') => {
+    if (!hudRef.current) return
+    hudRef.current.textContent = `X ${fmtLen(p.x, unit)}   Y ${fmtLen(p.y, unit)}${extra ? `   ·   ${extra}` : ''}`
+  }
 
   // --------------------------------------------------------------- pointer
   const onWheel = (e) => {
+    // trackpad two-finger scroll pans; pinch (ctrlKey) and mouse wheel zoom
+    if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaX) > 0.5) {
+      setView((v) => ({ ...v, ox: v.ox - e.deltaX, oy: v.oy - e.deltaY }))
+      return
+    }
     const r = svgRef.current.getBoundingClientRect()
     const mx = e.clientX - r.left, my = e.clientY - r.top
-    const k = Math.exp(-e.deltaY * 0.0015)
+    const k = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))
     setView((v) => {
       const scale = Math.min(Math.max(v.scale * k, 3), 400)
       const f = scale / v.scale
@@ -81,15 +116,17 @@ const Plan2D = forwardRef(function Plan2D(
   }, [])
 
   const onPointerDown = (e) => {
+    if (e.button === 2) return // context menu
     svgRef.current.setPointerCapture(e.pointerId)
     const p = toWorld(e)
     const target = e.target.closest('[data-id]')
     const handle = e.target.closest('[data-handle]')
 
-    if (e.button === 1 || tool === 'pan') {
+    if (e.button === 1 || tool === 'pan' || space.current) {
       drag.current = { mode: 'pan', sx: e.clientX, sy: e.clientY, view }
       return
     }
+    if (readOnly) return
     if (tool === 'select') {
       if (handle) {
         const id = handle.getAttribute('data-for')
@@ -100,15 +137,16 @@ const Plan2D = forwardRef(function Plan2D(
       if (target) {
         const id = target.getAttribute('data-id')
         let next = selected
-        if (e.shiftKey) next = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]
+        if (e.shiftKey || e.metaKey || e.ctrlKey) next = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]
         else if (!selected.includes(id)) next = [id]
         setSelected(next)
-        const origs = drawing.elements.filter((x) => next.includes(x.id))
+        const origs = drawing.elements.filter((x) => next.includes(x.id) && !x.locked)
         drag.current = { mode: 'move', start: p, origs, begun: false }
         return
       }
-      setSelected([])
-      drag.current = { mode: 'pan', sx: e.clientX, sy: e.clientY, view }
+      // empty space: rubber-band selection
+      drag.current = { mode: 'marquee', start: p, add: e.shiftKey || e.metaKey || e.ctrlKey, base: selected }
+      setMarquee({ a: p, b: p })
       return
     }
     const sp = { x: snap(p.x), y: snap(p.y) }
@@ -131,6 +169,17 @@ const Plan2D = forwardRef(function Plan2D(
       }
     } else if (tool === 'tree' || tool === 'shrub') {
       el = makeElement(tool, { x: sp.x, y: sp.y }, drawing)
+    } else if (tool === 'column' || tool === 'footing') {
+      const sz = tool === 'column' ? [0.23, 0.3] : [1.5, 1.5]
+      // snap columns onto the nearest wall corner/line when close
+      const s = snapOpening(p.x, p.y, drawing.elements, settings, level)
+      let cx = sp.x, cy = sp.y
+      if (s && s.d < 0.5) {
+        const nearA = s.t < 0.4, nearB = s.len - s.t < 0.4
+        const t = nearA ? 0 : nearB ? s.len : s.t
+        cx = round(s.ax + s.ux * t, 0.05); cy = round(s.ay + s.uy * t, 0.05)
+      }
+      el = makeElement(tool, { x: round(cx - sz[0] / 2, 0.005), y: round(cy - sz[1] / 2, 0.005), w: sz[0], h: sz[1] }, drawing)
     } else if (tool === 'text') {
       const text = window.prompt('Label text', 'Label')
       if (text) el = makeElement('text', { x: sp.x, y: sp.y, text }, drawing)
@@ -140,19 +189,25 @@ const Plan2D = forwardRef(function Plan2D(
       el = makeElement('furniture', { kind, x: snap(sp.x - k.w / 2), y: snap(sp.y - k.h / 2) }, drawing)
     }
     if (el) {
-      onCommit({ ...drawing, elements: [...drawing.elements, el] })
+      const structural = ['column', 'footing'].includes(el.type)
+      onCommit({ ...drawing, settings: structural ? { ...drawing.settings, show_structure: true } : drawing.settings, elements: [...drawing.elements, el] })
       setSelected([el.id])
     }
   }
 
   const onPointerMove = (e) => {
     const d = drag.current
-    if (!d) return
+    if (!d) { if (svgRef.current) hud(toWorld(e)); return }
     if (d.mode === 'pan') {
       setView({ ...d.view, ox: d.view.ox + e.clientX - d.sx, oy: d.view.oy + e.clientY - d.sy })
       return
     }
     const p = toWorld(e)
+    hud(p, d.mode === 'move' ? `moved ${fmtLen(snap(p.x - d.start.x), unit)}, ${fmtLen(snap(p.y - d.start.y), unit)}` : '')
+    if (d.mode === 'marquee') {
+      setMarquee({ a: d.start, b: p })
+      return
+    }
     if (d.mode === 'draw') {
       let b = { x: snap(p.x), y: snap(p.y) }
       if (LINE_TOOLS.includes(tool) && !e.altKey) {
@@ -161,6 +216,9 @@ const Plan2D = forwardRef(function Plan2D(
         else b.x = d.start.x
       }
       setDraft({ type: tool, a: d.start, b })
+      hud(b, RECT_TOOLS.includes(tool)
+        ? `${fmtLen(Math.abs(b.x - d.start.x), unit)} × ${fmtLen(Math.abs(b.y - d.start.y), unit)}`
+        : `length ${fmtLen(Math.hypot(b.x - d.start.x, b.y - d.start.y), unit)}`)
       return
     }
     const dx = snap(p.x - d.start.x), dy = snap(p.y - d.start.y)
@@ -198,12 +256,28 @@ const Plan2D = forwardRef(function Plan2D(
   const onPointerUp = () => {
     const d = drag.current
     drag.current = null
+    if (d?.mode === 'marquee') {
+      const m = marquee
+      setMarquee(null)
+      if (!m || (Math.abs(m.b.x - m.a.x) * view.scale < 4 && Math.abs(m.b.y - m.a.y) * view.scale < 4)) {
+        if (!d.add) setSelected([])
+        return
+      }
+      const x1 = Math.min(m.a.x, m.b.x), x2 = Math.max(m.a.x, m.b.x), y1 = Math.min(m.a.y, m.b.y), y2 = Math.max(m.a.y, m.b.y)
+      const showStruct = !!settings.show_structure
+      const hits = visible
+        .filter((el) => !el.locked && el.type !== 'site' && (showStruct || !['column', 'beam', 'footing'].includes(el.type)))
+        .filter((el) => { const b = bounds(el); return b.x <= x2 && b.x + b.w >= x1 && b.y <= y2 && b.y + b.h >= y1 })
+        .map((el) => el.id)
+      setSelected(d.add ? [...new Set([...d.base, ...hits])] : hits)
+      return
+    }
     if (d?.mode === 'draw' && draft) {
       const { a, b } = draft
       let el = null
       if (RECT_TOOLS.includes(tool)) {
         const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y)
-        if (w >= 0.3 && h >= 0.3) el = makeElement(tool, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: round(w, SNAP), h: round(h, SNAP) }, drawing)
+        if (w >= 0.3 && h >= 0.3) el = makeElement(tool, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: round(w, SNAPU), h: round(h, SNAPU) }, drawing)
       } else if (Math.hypot(b.x - a.x, b.y - a.y) >= 0.3) {
         el = makeElement(tool, { x1: a.x, y1: a.y, x2: b.x, y2: b.y }, drawing)
       }
@@ -228,24 +302,42 @@ const Plan2D = forwardRef(function Plan2D(
   const showStruct = !!settings.show_structure
   const sorted = visible.filter((e) => e.type !== 'door' && e.type !== 'window' && (showStruct || !['column', 'beam', 'footing'].includes(e.type))).sort((p, q) => order.indexOf(p.type) - order.indexOf(q.type))
   const cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair'
+  const cadPrims = useMemo(() => (cad ? cadPrimitives({ ...drawing, settings }, level, { unit, structure: showStruct }) : null), [cad, drawing, settings, level, unit, showStruct])
+  const rooms = useMemo(() => visible.filter((e) => e.type === 'room'), [visible])
+  const chainPrims = useMemo(() => (!cad && measure ? roomChainPrims(rooms, unit) : null), [cad, measure, rooms, unit])
+  const lengthPrims = useMemo(() => (!cad && measure && view.scale >= 45 ? wallLengthPrims(visible, settings, unit) : null), [cad, measure, visible, settings, unit, view.scale >= 45])
+  const selPrims = useMemo(() => (single && measure && !draft ? selectionPrims(single, drawing.elements.filter((e) => !e.hidden), settings, unit) : null), [single, measure, draft, drawing.elements, settings, unit])
+  const imperial = unit === 'ft' || unit === 'in'
+  const g1 = imperial ? 0.3048 : 1, g5 = imperial ? 3.048 : 5
 
   return (
     <svg
       ref={svgRef}
-      className="plan2d"
-      style={{ cursor }}
+      className={`plan2d${cad ? ' cad' : ''}`}
+      style={{ cursor, background: cad ? '#0d0f12' : undefined }}
+      onPointerLeave={() => { if (hudRef.current) hudRef.current.textContent = '' }}
       onWheel={onWheel}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        const id = e.target.closest('[data-id]')?.getAttribute('data-id') || null
+        if (id && !selected.includes(id)) setSelected([id])
+        onContext?.({ x: e.clientX, y: e.clientY, id, world: toWorld(e) })
+      }}
+      onDoubleClick={(e) => {
+        const id = e.target.closest('[data-id]')?.getAttribute('data-id')
+        if (id) onEdit?.(id)
+      }}
     >
       <defs>
-        <pattern id="grid-minor" width="1" height="1" patternUnits="userSpaceOnUse">
-          <path d="M 1 0 L 0 0 0 1" fill="none" stroke="#e7ebf0" strokeWidth={px} />
+        <pattern id="grid-minor" width={g1} height={g1} patternUnits="userSpaceOnUse">
+          <path d={`M ${g1} 0 L 0 0 0 ${g1}`} fill="none" stroke={cad ? '#1a1d22' : '#e7ebf0'} strokeWidth={px} />
         </pattern>
-        <pattern id="grid-major" width="5" height="5" patternUnits="userSpaceOnUse">
-          <rect width="5" height="5" fill="url(#grid-minor)" />
-          <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#d3dae3" strokeWidth={px * 1.2} />
+        <pattern id="grid-major" width={g5} height={g5} patternUnits="userSpaceOnUse">
+          <rect width={g5} height={g5} fill="url(#grid-minor)" />
+          <path d={`M ${g5} 0 L 0 0 0 ${g5}`} fill="none" stroke={cad ? '#262a31' : '#d3dae3'} strokeWidth={px * 1.2} />
         </pattern>
         <pattern id="hatch-lawn" width="0.4" height="0.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="0.4" height="0.4" fill="#cfe8b8" />
@@ -269,15 +361,20 @@ const Plan2D = forwardRef(function Plan2D(
           ))}
         </g>
 
-        {sorted.map((el) => (
-          <Element key={el.id} el={el} px={px} settings={settings} selected={selSet.has(el.id)} />
-        ))}
-
-        <Walls segs={segs} elements={visible} />
-        {visible.filter((e) => e.type === 'door' || e.type === 'window').map((el) => (
-          <Opening key={el.id} el={el} px={px} settings={settings} selected={selSet.has(el.id)} />
-        ))}
-        {visible.filter((e) => e.type === 'room').map((r) => <RoomLabel key={r.id} r={r} px={px} />)}
+        <g opacity={cad ? 0 : 1}>
+          {sorted.map((el) => (
+            <Element key={el.id} el={el} px={px} settings={settings} selected={selSet.has(el.id)} />
+          ))}
+          {!cad && <Walls segs={segs} elements={visible} />}
+          {visible.filter((e) => e.type === 'door' || e.type === 'window').map((el) => (
+            <Opening key={el.id} el={el} px={px} settings={settings} selected={selSet.has(el.id)} />
+          ))}
+          {!cad && rooms.map((r) => <RoomLabel key={r.id} r={r} px={px} unit={unit} />)}
+        </g>
+        {cadPrims && <CadPrims prims={cadPrims} mode="dark" px={px} minTextPx={11} />}
+        {chainPrims && <CadPrims prims={chainPrims} mode="measure" px={px} minTextPx={12} color="#64748b" textColor="#1e293b" halo="#ffffffd9" />}
+        {lengthPrims && <CadPrims prims={lengthPrims} mode="measure" px={px} minTextPx={10.5} color="#64748b" textColor="#475569" halo="#ffffffcc" />}
+        {selPrims && <CadPrims prims={selPrims} mode="measure" px={px} minTextPx={12.5} color={cad ? '#40c8e0' : '#2f6fed'} textColor={cad ? '#7ee3f5' : '#1d4ed8'} halo={cad ? '#0d0f12dd' : '#ffffffdd'} />}
 
         {/* selection + highlight outlines */}
         {drawing.elements.filter((e) => selSet.has(e.id) || hiSet.has(e.id)).map((e) => {
@@ -289,12 +386,20 @@ const Plan2D = forwardRef(function Plan2D(
               strokeDasharray={`${6 * px} ${4 * px}`} pointerEvents="none" />
           )
         })}
-        {single && tool === 'select' && <Handles el={single} px={px} />}
+        {single && !single.locked && !readOnly && tool === 'select' && <Handles el={single} px={px} />}
 
-        {draft && <Draft draft={draft} px={px} />}
+        {draft && <Draft draft={draft} px={px} unit={unit} />}
+        {marquee && (
+          <rect x={Math.min(marquee.a.x, marquee.b.x)} y={Math.min(marquee.a.y, marquee.b.y)} width={Math.abs(marquee.b.x - marquee.a.x)} height={Math.abs(marquee.b.y - marquee.a.y)}
+            fill="rgba(79,70,229,0.08)" stroke="#4f46e5" strokeWidth={px} strokeDasharray={`${4 * px} ${3 * px}`} pointerEvents="none" />
+        )}
       </g>
-      <ScaleBar scale={view.scale} height={size.h} />
+      <ScaleBar scale={view.scale} height={size.h} unit={unit} dark={cad} />
       <NorthArrow angle={num(settings.north_angle)} x={size.w - 44} y={size.h - 54} />
+      <g pointerEvents="none" transform={`translate(${size.w / 2} ${size.h - 14})`}>
+        <text ref={hudRef} textAnchor="middle" fontSize="11.5" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fill={cad ? '#9be7f7' : '#334155'} stroke={cad ? '#0d0f12' : '#ffffff'} strokeWidth="3" paintOrder="stroke" data-testid="cursor-readout" />
+      </g>
     </svg>
   )
 })
@@ -302,15 +407,15 @@ const Plan2D = forwardRef(function Plan2D(
 export default Plan2D
 
 // ---------------------------------------------------------------------------
-function Element({ el, px, settings, selected }) {
-  const common = { 'data-id': el.id, style: { cursor: 'move' } }
+export function Element({ el, px, settings, selected }) {
+  const common = el.locked ? { style: { pointerEvents: 'none' } } : { 'data-id': el.id, style: { cursor: 'move' } }
   const x = num(el.x), y = num(el.y), w = num(el.w, 1), h = num(el.h, 1)
   switch (el.type) {
     case 'site':
       return (
         <g {...common}>
           <rect x={x} y={y} width={w} height={h} fill="rgba(255,255,255,0.35)" stroke="#a15c2a" strokeWidth={2 * px} strokeDasharray={`${12 * px} ${6 * px} ${2 * px} ${6 * px}`} />
-          <text x={x + 0.3} y={y - 0.25} fontSize={Math.max(12 * px, 0.3)} fill="#a15c2a">{el.label || 'Site boundary'} · {fmt(w)}×{fmt(h)} m</text>
+          <text x={x + 0.3} y={y - 0.25} fontSize={Math.max(12 * px, 0.3)} fill="#a15c2a">{el.label || 'Site boundary'} · {fmtLen(w, settings?.units)} × {fmtLen(h, settings?.units)}</text>
         </g>
       )
     case 'room':
@@ -402,7 +507,7 @@ function Element({ el, px, settings, selected }) {
           <line x1={x1 - nx} y1={y1 - ny} x2={x1 + nx} y2={y1 + ny} stroke="#444" strokeWidth={px} />
           <line x1={x2 - nx} y1={y2 - ny} x2={x2 + nx} y2={y2 + ny} stroke="#444" strokeWidth={px} />
           <text x={(x1 + x2) / 2 - nx * 1.6} y={(y1 + y2) / 2 - ny * 1.6} fontSize={Math.max(11 * px, 0.25)} textAnchor="middle"
-            transform={`rotate(${deg + flip} ${(x1 + x2) / 2 - nx * 1.6} ${(y1 + y2) / 2 - ny * 1.6})`} fill="#222">{fmt(len)} m</text>
+            transform={`rotate(${deg + flip} ${(x1 + x2) / 2 - nx * 1.6} ${(y1 + y2) / 2 - ny * 1.6})`} fill="#222">{fmtLen(len, settings?.units)}</text>
           <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={10 * px} />
         </g>
       )
@@ -412,6 +517,7 @@ function Element({ el, px, settings, selected }) {
         <g {...common}>
           <rect x={x} y={y} width={num(el.w, 0.23)} height={num(el.h, 0.3)} fill="#4b5563" stroke="#111" strokeWidth={px} />
           <line x1={x} y1={y} x2={x + num(el.w, 0.23)} y2={y + num(el.h, 0.3)} stroke="#d1d5db" strokeWidth={px} />
+          {el.tag && <text x={x + num(el.w, 0.23) + 3 * px} y={y - 2 * px} fontSize={Math.max(11 * px, 0.18)} fill="#374151" fontWeight="600">{el.tag}</text>}
         </g>
       )
     case 'beam':
@@ -457,7 +563,7 @@ function Furniture({ el, px, common }) {
   )
 }
 
-function Walls({ segs, elements }) {
+export function Walls({ segs, elements }) {
   return (
     <g pointerEvents="none">
       {segs.map((s, i) => {
@@ -480,7 +586,7 @@ function Walls({ segs, elements }) {
   )
 }
 
-function Opening({ el, px, settings }) {
+export function Opening({ el, px, settings }) {
   const [[x1, y1], [x2, y2]] = openingEnds(el)
   const w = num(el.width, 0.9)
   const a = (num(el.rotation) * Math.PI) / 180
@@ -488,7 +594,7 @@ function Opening({ el, px, settings }) {
   const hit = <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={Math.max(t, 12 * px)} />
   if (el.type === 'window') {
     return (
-      <g data-id={el.id} style={{ cursor: 'move' }}>
+      <g data-id={el.locked ? undefined : el.id} style={{ cursor: 'move' }}>
         <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ffffff" strokeWidth={t} />
         <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3d8fd1" strokeWidth={Math.max(2 * px, t * 0.25)} />
         <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#2b2f36" strokeWidth={t} strokeDasharray={`${px} ${w}`} />
@@ -500,7 +606,7 @@ function Opening({ el, px, settings }) {
   const nx = left ? Math.sin(a) : -Math.sin(a), ny = left ? -Math.cos(a) : Math.cos(a)
   const lx = x1 + nx * w, ly = y1 + ny * w
   return (
-    <g data-id={el.id} style={{ cursor: 'move' }}>
+    <g data-id={el.locked ? undefined : el.id} style={{ cursor: 'move' }}>
       <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fff" strokeWidth={t * 0.9} />
       <line x1={x1} y1={y1} x2={lx} y2={ly} stroke="#8a5a2b" strokeWidth={Math.max(2 * px, 0.05)} />
       <path d={`M ${lx} ${ly} A ${w} ${w} 0 0 ${left ? 1 : 0} ${x2} ${y2}`} fill="none" stroke="#8a5a2b" strokeWidth={px} strokeDasharray={`${4 * px} ${3 * px}`} />
@@ -509,13 +615,13 @@ function Opening({ el, px, settings }) {
   )
 }
 
-function RoomLabel({ r, px }) {
+export function RoomLabel({ r, px, unit = 'm' }) {
   const w = num(r.w), h = num(r.h)
   const fs = Math.min(Math.max(Math.min(w, h) * 0.12, 11 * px), 0.6)
   return (
     <g pointerEvents="none">
       <text x={num(r.x) + w / 2} y={num(r.y) + h / 2} fontSize={fs} textAnchor="middle" fill="#30343b" fontWeight="600">{r.name}</text>
-      <text x={num(r.x) + w / 2} y={num(r.y) + h / 2 + fs * 1.2} fontSize={fs * 0.75} textAnchor="middle" fill="#6b717c">{fmt(area(r))} m² · {fmt(w)}×{fmt(h)}</text>
+      <text x={num(r.x) + w / 2} y={num(r.y) + h / 2 + fs * 1.2} fontSize={fs * 0.75} textAnchor="middle" fill="#6b717c">{fmtArea(area(r), unit)} · {fmtLen(w, unit, { suffix: unit === 'ft' })} × {fmtLen(h, unit)}</text>
     </g>
   )
 }
@@ -542,34 +648,34 @@ function Handles({ el, px }) {
   return null
 }
 
-function Draft({ draft, px }) {
+function Draft({ draft, px, unit = 'm' }) {
   const { a, b, type } = draft
   if (RECT_TOOLS.includes(type)) {
     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y)
     return (
       <g pointerEvents="none">
         <rect x={x} y={y} width={w} height={h} fill="rgba(47,111,237,0.12)" stroke="#2f6fed" strokeWidth={1.5 * px} />
-        <text x={x + w / 2} y={y - 6 * px} fontSize={12 * px} textAnchor="middle" fill="#2f6fed">{fmt(w)} × {fmt(h)} m ({fmt(w * h)} m²)</text>
+        <text x={x + w / 2} y={y - 6 * px} fontSize={12 * px} textAnchor="middle" fill="#2f6fed">{fmtLen(w, unit)} × {fmtLen(h, unit)} ({fmtArea(w * h, unit)})</text>
       </g>
     )
   }
   return (
     <g pointerEvents="none">
       <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#2f6fed" strokeWidth={Math.max(0.2, 2 * px)} opacity="0.6" />
-      <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6 * px} fontSize={12 * px} textAnchor="middle" fill="#2f6fed">{fmt(Math.hypot(b.x - a.x, b.y - a.y))} m</text>
+      <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6 * px} fontSize={12 * px} textAnchor="middle" fill="#2f6fed">{fmtLen(Math.hypot(b.x - a.x, b.y - a.y), unit)}</text>
     </g>
   )
 }
 
-function ScaleBar({ scale, height }) {
-  const nice = [0.5, 1, 2, 5, 10, 20, 50]
-  const m = nice.find((n) => n * scale >= 80) || 50
+function ScaleBar({ scale, height, unit = 'm', dark }) {
+  const m = niceStep(80 / scale, unit)
+  const c = dark ? '#c7cdd6' : '#333'
   return (
     <g transform={`translate(16 ${height - 20})`} pointerEvents="none">
-      <line x1={0} x2={m * scale} y1={0} y2={0} stroke="#333" strokeWidth="2" />
-      <line x1={0} x2={0} y1={-5} y2={5} stroke="#333" strokeWidth="2" />
-      <line x1={m * scale} x2={m * scale} y1={-5} y2={5} stroke="#333" strokeWidth="2" />
-      <text x={m * scale + 6} y={4} fontSize="11" fill="#333">{m} m</text>
+      <line x1={0} x2={m * scale} y1={0} y2={0} stroke={c} strokeWidth="2" />
+      <line x1={0} x2={0} y1={-5} y2={5} stroke={c} strokeWidth="2" />
+      <line x1={m * scale} x2={m * scale} y1={-5} y2={5} stroke={c} strokeWidth="2" />
+      <text x={m * scale + 6} y={4} fontSize="11" fill={c}>{fmtLen(m, unit)}</text>
     </g>
   )
 }
@@ -581,5 +687,92 @@ function NorthArrow({ angle, x, y }) {
       <path d="M0 -14 L6 6 L0 2 L-6 6 Z" fill="#e5484d" />
       <text y="-20" textAnchor="middle" fontSize="11" fontWeight="700" fill="#333" transform={`rotate(${angle} 0 -24)`}>N</text>
     </g>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Static, print-quality plan (for PDF / image export): one floor, fitted, with
+// chain dimensions, title, scale bar and north arrow. Rendered to markup.
+// ---------------------------------------------------------------------------
+const ORDER = ['site', 'lawn', 'path', 'pool', 'garden_bed', 'room', 'footing', 'stair', 'furniture', 'hedge', 'fence', 'shrub', 'tree', 'beam', 'column', 'dimension', 'text']
+const STRUCT = ['column', 'beam', 'footing']
+
+function ChainDims({ rooms, b, px, side, unit = 'm' }) {
+  const horiz = side === 'top'
+  const cuts = [...new Set(rooms.flatMap((r) => (horiz ? [num(r.x), num(r.x) + num(r.w)] : [num(r.y), num(r.y) + num(r.h)])).map((v) => Math.round(v * 100) / 100))].sort((p, q) => p - q)
+  if (cuts.length < 2) return null
+  const off1 = 0.9, off2 = 1.6
+  const at = horiz ? b.y - off1 : b.x - off1
+  const at2 = horiz ? b.y - off2 : b.x - off2
+  const fs = Math.max(10 * px, 0.22)
+  const line = (from, to, pos, key, label) => {
+    const mid = (from + to) / 2
+    return (
+      <g key={key}>
+        {horiz
+          ? <><line x1={from} x2={to} y1={pos} y2={pos} stroke="#334155" strokeWidth={px} />
+              {[from, to].map((v, i) => <line key={i} x1={v - 0.1} x2={v + 0.1} y1={pos + 0.1} y2={pos - 0.1} stroke="#334155" strokeWidth={1.6 * px} />)}
+              <text x={mid} y={pos - 4 * px} fontSize={fs} textAnchor="middle" fill="#0f172a">{label}</text></>
+          : <><line y1={from} y2={to} x1={pos} x2={pos} stroke="#334155" strokeWidth={px} />
+              {[from, to].map((v, i) => <line key={i} y1={v - 0.1} y2={v + 0.1} x1={pos - 0.1} x2={pos + 0.1} stroke="#334155" strokeWidth={1.6 * px} />)}
+              <text x={pos - 4 * px} y={mid} fontSize={fs} textAnchor="middle" fill="#0f172a" transform={`rotate(-90 ${pos - 4 * px} ${mid})`}>{label}</text></>}
+      </g>
+    )
+  }
+  return (
+    <g>
+      {cuts.slice(0, -1).map((c, i) => (cuts[i + 1] - c > 0.15 ? line(c, cuts[i + 1], at, i, fmtLen(cuts[i + 1] - c, unit, { suffix: unit === 'ft' })) : null))}
+      {line(cuts[0], cuts[cuts.length - 1], at2, 'all', fmtLen(cuts[cuts.length - 1] - cuts[0], unit))}
+    </g>
+  )
+}
+
+export function StaticPlan({ drawing, level = 0, structure = false, width = 1600, height = 1100, title = '', subtitle = '' }) {
+  const settings = { ...drawing.settings, show_structure: structure }
+  const unit = settings.units || 'm'
+  const els = drawing.elements.filter((e) => levelOf(e) === level && !e.hidden)
+  const shown = els.filter((e) => structure || !STRUCT.includes(e.type))
+  const rooms = els.filter((e) => e.type === 'room')
+  const bb = drawingBounds(shown.length ? shown : els)
+  const margin = { l: 60, r: 60, t: 90, b: 70 }
+  const padM = 2.2 // metres around the drawing for dimensions
+  const scale = Math.min((width - margin.l - margin.r) / (bb.w + padM * 2), (height - margin.t - margin.b) / (bb.h + padM * 2))
+  const ox = margin.l + (width - margin.l - margin.r - (bb.w + padM * 2) * scale) / 2 - (bb.x - padM) * scale
+  const oy = margin.t + (height - margin.t - margin.b - (bb.h + padM * 2) * scale) / 2 - (bb.y - padM) * scale
+  const px = 1 / scale
+  const segs = wallSegments(els, settings)
+  const sorted = shown.filter((e) => e.type !== 'door' && e.type !== 'window').sort((p, q) => ORDER.indexOf(p.type) - ORDER.indexOf(q.type))
+  const rb = rooms.length ? drawingBounds(rooms) : null
+  const base = sorted.filter((e) => !STRUCT.includes(e.type))
+  const struct = sorted.filter((e) => STRUCT.includes(e.type))
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} fontFamily="Helvetica, Arial, sans-serif" textRendering="geometricPrecision">
+      <rect width={width} height={height} fill="#ffffff" />
+      <defs>
+        <pattern id="hatch-lawn" width="0.4" height="0.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="0.4" height="0.4" fill="#dcefcb" />
+          <line x1="0" y1="0" x2="0" y2="0.4" stroke="#c4e2aa" strokeWidth="0.08" />
+        </pattern>
+        <pattern id="water" width="0.6" height="0.3" patternUnits="userSpaceOnUse">
+          <rect width="0.6" height="0.3" fill="#b4ddf3" />
+          <path d="M0 0.15 Q0.15 0.05 0.3 0.15 T0.6 0.15" stroke="#8fc8ea" strokeWidth="0.03" fill="none" />
+        </pattern>
+      </defs>
+      <g transform={`translate(${ox} ${oy}) scale(${scale})`}>
+        <g opacity={structure ? 0.4 : 1}>
+          {base.map((el) => <Element key={el.id} el={{ ...el, locked: true }} px={px} settings={settings} />)}
+          <Walls segs={segs} elements={els} />
+          {els.filter((e) => e.type === 'door' || e.type === 'window').map((el) => <Opening key={el.id} el={{ ...el, locked: true }} px={px} settings={settings} />)}
+        </g>
+        {struct.map((el) => <Element key={el.id} el={{ ...el, locked: true }} px={px} settings={settings} />)}
+        {rooms.map((r) => <RoomLabel key={r.id} r={r} px={px} unit={unit} />)}
+        {rb && <ChainDims rooms={rooms} b={rb} px={px} side="top" unit={unit} />}
+        {rb && <ChainDims rooms={rooms} b={rb} px={px} side="left" unit={unit} />}
+      </g>
+      <text x={margin.l} y={44} fontSize="26" fontWeight="700" fill="#0f172a">{title}</text>
+      {subtitle && <text x={margin.l} y={70} fontSize="15" fill="#64748b">{subtitle}</text>}
+      <ScaleBar scale={scale} height={height - 10} unit={unit} />
+      <NorthArrow angle={num(drawing.settings?.north_angle)} x={width - 50} y={60} />
+    </svg>
   )
 }

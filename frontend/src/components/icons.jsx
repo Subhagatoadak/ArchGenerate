@@ -3,6 +3,7 @@ import {
   Flower2, Footprints, Fuel, Hammer, Hand, Hospital, Lamp, LandPlot, Landmark, Minus, Monitor, MousePointer2, Pencil,
   Pill, Refrigerator, Ruler, Scale, School, ShoppingBag, ShowerHead, Siren, SlidersHorizontal, Sofa, Sprout, Square,
   Toilet, TrainFront, TreeDeciduous, Trees, Type, Utensils, UtensilsCrossed, Waves, Map as MapIcon, ChevronsUp, Leaf,
+  Cylinder, RectangleHorizontal, SquareDashed, Flame, Tv, Library, Table2, Box, Boxes, Frame, ChefHat, WashingMachine, Layers, Droplet,
 } from 'lucide-react'
 
 export const TOOL_ICONS = {
@@ -12,10 +13,15 @@ export const TOOL_ICONS = {
   'furniture:desk': Monitor, 'furniture:wardrobe': Archive, 'furniture:kitchen_counter': CookingPot, 'furniture:fridge': Refrigerator,
   'furniture:toilet': Toilet, 'furniture:sink': ShowerHead, 'furniture:shower': ShowerHead, 'furniture:bathtub': Bath,
   'furniture:car': Car, 'furniture:plant_pot': Sprout, 'furniture:floor_lamp': Lamp, text: Type, dimension: Ruler,
+  column: Cylinder, beam: RectangleHorizontal, footing: SquareDashed,
+  'furniture:chair': Armchair, 'furniture:stove': Flame, 'furniture:tv': Tv, 'furniture:bookshelf': Library,
+  'furniture:coffee_table': Table2, 'furniture:nightstand': Box, 'furniture:dresser': Boxes, 'furniture:rug': Frame,
+  'furniture:kitchen_island': ChefHat, 'furniture:washing_machine': WashingMachine,
 }
+TOOL_ICONS['furniture:sink'] = Droplet
 
 export const TAB_ICONS = {
-  tools: Pencil, props: SlidersHorizontal, site: MapIcon, rules: Scale, structure: Building2, build: ClipboardList, interior: Sofa,
+  layers: Layers, tools: Pencil, props: SlidersHorizontal, site: MapIcon, rules: Scale, structure: Building2, build: ClipboardList, interior: Sofa,
 }
 
 // Amenity categories: icon + accent colour (used in lists and map markers)

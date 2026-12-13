@@ -36,6 +36,39 @@ Built for people who aren't architects: you don't need to know any drafting.
 > ⚠️ The regulation summaries are AI-generated research to help you get started. Always confirm
 > them with your local authority and a licensed professional before you build.
 
+## Power tools
+
+- **Design options**: turn on *Options* in the chat (or ask for "options") and Gemini researches the web, then draws 2-3 alternatives with pros, cons and rough costs. Hover to preview on the canvas, click *Use this*, switch any time, then keep editing.
+- **Structure that stays aligned**: columns, beams and footings follow rooms and walls when you move or resize them. *Instant frame* places a full frame from the walls in one click, and the structure check flags floating columns, missing footings and long spans.
+- **Select and edit anything**: box-select, ⌘A, Shift/⌘-click, copy/cut/paste, R to rotate, align and distribute, edit many items at once, hide and lock, a Layers panel listing everything, and a raw JSON editor for any element.
+- **Right-click menu** on the plan and a **⌘K command palette** for every action.
+- **PDF export** (Share → PDF document, or ⌘P): cover, schedules, every floor plan with dimensions, structural plans and member schedule, six 3D views plus an X-ray view, site, regulations, build guide and interiors.
+- **Collapsible, resizable panels**: `[` left panel, `]` chat, `\` focus mode; drag panel edges to resize.
+
+## Measurements, units and validation
+
+- **Always-on measurements**: dimension chains around the building, wall lengths when zoomed in, a live size while drawing, temporary dimensions on the selection (its size, and its clear distance to the nearest walls; doors and windows are measured from both wall ends), and the cursor position.
+- **Units**: metres, centimetres, millimetres, feet-inches or inches (the ruler menu on the canvas, or Edit → Units). Every length box accepts any unit: `4.5`, `450cm`, `4500mm`, `14'9"`, `12ft 6in` or `1.2m + 30cm`. Arrow keys nudge the value. Drawings are always stored in metres.
+- **Validation**: `backend/app/schema.py` defines one Pydantic model per element type, with ranges, enums and colour formats. Every edit the AI makes (chat, options, structure, interiors, imported plans) is validated before it reaches you: out-of-range values are clamped, invalid optional fields are dropped, and broken elements are skipped. The chat shows what the validator changed. The same rules are exported to `frontend/src/lib/schema.json`, so editor inputs, the JSON editor and the Project panel's problem list check against identical rules. After changing the models, run `uv run python -m app.schema`; a test fails if you forget. `POST /api/validate` checks a drawing, an element or a list of operations.
+
+## AutoCAD-style output
+
+- **CAD view** (the *CAD* button on the canvas): a black drafting view with AutoCAD layer colours, wall poché, door swings, glazing lines and a structural grid with bubbles. Selection and editing keep working in this view.
+- **DXF export** (Share → AutoCAD drawing, or "dxf" in ⌘K): one DXF R12 file containing every floor, laid out side by side and drawn 1:1, in millimetres for metric units or inches for imperial. It uses the layers A-WALL, A-WALL-PATT, A-DOOR, A-GLAZ, A-FLOR-STRS, A-FURN, A-AREA-IDEN, A-ANNO-DIMS, A-ANNO-TEXT, A-SITE, L-PLNT, L-SITE, S-GRID, S-COLS, S-BEAM and S-FNDN, with CENTER, HIDDEN and PHANTOM linetypes. It opens in AutoCAD, BricsCAD, DraftSight, LibreCAD and QCAD.
+- **Construction drawings in the PDF**: A3 vector sheets at a true standard scale (1:50, 1:100, …), one floor plan per level (A-101…) and one structural framing plan per level (S-101…). Each sheet has real lineweights, a scale bar, a north arrow and a title block.
+
+## Google Maps
+
+- **Paste any Google Maps link** into the map's search box: place links, `@lat,lng` links, `?q=` links, directions links, short `maps.app.goo.gl` links, or plain `12.97, 77.59`. The pin appears, and you can click *Use as my plot*. The backend expands short links and follows redirects only to Google hosts.
+- **Import your saved pins** with the upload button:
+  - Google My Maps: Export to KML (tick "Export as KML").
+  - Google Takeout → Maps (your places): `Saved Places.json`.
+  - Google Takeout → Saved: list `.csv` files.
+  - Any GeoJSON, KML or CSV with latitude and longitude.
+
+  Pins without coordinates can be located by name. Each pin offers *Use as my plot*, *Open in Google Maps* and directions from your plot.
+- **Google map tiles (optional)**: add `GOOGLE_MAPS_API_KEY=...` (with the Map Tiles API enabled) to `backend/.env`, and *Google satellite* and *Google map* appear in the layer switcher. Tiles are proxied through the backend, so the key never reaches the browser. Without a key, the app uses OpenStreetMap and Esri imagery.
+
 ## Setup
 
 Requirements: [uv](https://docs.astral.sh/uv/), Node 20+, and a Gemini API key from
@@ -76,7 +109,7 @@ Set `PORT=9000 docker compose up` to use a different port.
 
 ```bash
 cd backend  && uv run pytest -q     # API tests, with Gemini mocked
-cd frontend && npm test             # drawing model, operations, undo history
+cd frontend && npm test             # drawing model, units, validation, CAD/DXF, pins, PDF
 ```
 
 ## How it works

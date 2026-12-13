@@ -79,3 +79,38 @@ export async function viewerHtml(glbBlob, title) {
 </body>
 </html>`
 }
+
+const loadImage = (src) => new Promise((resolve, reject) => {
+  const img = new Image()
+  img.onload = () => resolve(img)
+  img.onerror = () => reject(new Error('Could not render image'))
+  img.src = src
+})
+
+/** SVG markup (with width/height) → PNG data URL. */
+export async function markupToPng(markup, width, height, scale = 1.5) {
+  const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(width * scale)
+  canvas.height = Math.round(height * scale)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/png')
+}
+
+/** Re-encode a (large PNG) data URL as JPEG to keep PDFs small. */
+export async function toJpeg(dataUrl, quality = 0.86, maxW = 1800) {
+  if (!dataUrl) return null
+  const img = await loadImage(dataUrl)
+  const k = Math.min(1, maxW / img.width)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(img.width * k)
+  canvas.height = Math.round(img.height * k)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', quality)
+}

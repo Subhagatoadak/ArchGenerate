@@ -186,4 +186,127 @@ def test_gemini_errors_become_502(use_fake):
 
 def test_health_reports_configuration(use_fake):
     client = use_fake(FakeGemini())
-    assert client.get("/api/health").json() == {"ok": True, "gemini_configured": True, "model": "fake"}
+    body = client.get("/api/health").json()
+    assert {k: body[k] for k in ("ok", "gemini_configured", "model")} == {"ok": True, "gemini_configured": True, "model": "fake"}
+    assert isinstance(body["google_maps"], bool)
+
+
+def test_chat_returns_design_options_and_flags_request(use_fake):
+    fake = FakeGemini(
+        data={
+            "message": "Here are three layouts.",
+            "operations": [{"op": "clear"}],  # ignored when options are present
+            "options": [
+                {
+                    "title": "Compact",
+                    "summary": "Budget friendly",
+                    "highlights": ["cheap"],
+                    "est_cost": "₹20 L",
+                    "operations": [
+                        {"op": "add", "element": {"id": "room-a", "type": "room", "x": 0, "y": 0, "w": 4, "h": 4}},
+                        {"op": "explode"},
+                    ],
+                },
+                {"title": "Spacious", "operations": []},
+                {"summary": "no title, dropped"},
+                "garbage",
+            ],
+        }
+    )
+    client = use_fake(fake)
+    res = client.post(
+        "/api/chat",
+        json={"messages": [{"role": "user", "content": "Give me options"}], "drawing": DRAWING, "want_options": True},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["operations"] == []
+    assert [o["title"] for o in body["options"]] == ["Compact", "Spacious"]
+    assert len(body["options"][0]["operations"]) == 1  # invalid op dropped
+    assert body["options"][0]["est_cost"] == "₹20 L"
+    sent = fake.calls[0]["contents"][-1].parts[0].text
+    assert "OPTIONS" in sent
+
+
+def test_ai_operations_are_validated_and_repaired(use_fake):
+    fake = FakeGemini(
+        data={
+            "message": "ok",
+            "operations": [
+                {"op": "add", "element": {"id": "r2", "type": "room", "x": 6, "y": 0, "w": 4, "h": 3, "color": "teal"}},
+                {"op": "add", "element": {"id": "w9", "type": "wall", "x1": 1, "y1": 1, "x2": 1, "y2": 1}},
+                {"op": "add", "element": {"id": "ufo", "type": "spaceship", "x": 0, "y": 0}},
+                {"op": "update", "id": "room-1", "changes": {"w": -3}},
+                {"op": "update", "id": "room-1", "changes": {"height": 99}},
+                {"op": "update", "id": "nope", "changes": {"w": 3}},
+                {"op": "settings", "settings": {"units": "furlongs", "wall_height": 3}},
+            ],
+        }
+    )
+    body = use_fake(fake).post(
+        "/api/chat", json={"messages": [{"role": "user", "content": "x"}], "drawing": DRAWING}
+    ).json()
+    ops = body["operations"]
+    assert ops[0]["element"]["id"] == "r2" and "color" not in ops[0]["element"]
+    assert [o["op"] for o in ops] == ["add", "update", "update", "settings"]
+    assert ops[1]["changes"] == {"w": 3.0, "x": -3.0}  # negative width flipped
+    assert ops[2]["changes"] == {"height": 30.0}  # clamped
+    assert ops[3]["settings"] == {"wall_height": 3}
+    text = " | ".join(body["warnings"])
+    for frag in ("w9", "spaceship", "nope", "units", "height 99"):
+        assert frag in text, frag
+
+
+def test_validate_endpoint_reports_problems(use_fake):
+    client = use_fake(FakeGemini())
+    bad = {"elements": [{"id": "a", "type": "room", "x": 0, "y": 0, "w": 0, "h": 3}, {"id": "a", "type": "tree", "x": 1, "y": 1}],
+           "settings": {"units": "ft"}}
+    out = client.post("/api/validate", json={"drawing": bad}).json()
+    assert out["valid"] is False
+    msgs = [i["message"] for i in out["issues"]]
+    assert any("duplicate id" in m for m in msgs) and any(m.startswith("w ") for m in msgs)
+    ok = client.post("/api/validate", json={"element": {"id": "t", "type": "tree", "x": 1, "y": 2}}).json()
+    assert ok["valid"] is True and ok["element"]["radius"] == 1.8
+
+
+def test_schema_json_is_in_sync():
+    from app.schema import SCHEMA_PATH, schema_text
+
+    assert SCHEMA_PATH.read_text() == schema_text(), "run: uv run python -m app.schema"
+
+
+def test_google_maps_links():
+    import httpx
+
+    from app.gmaps import GoogleMaps, GoogleMapsError, parse_maps_url
+
+    assert parse_maps_url("https://www.google.com/maps/place/Park/@1,2,15z/data=!3d12.5!4d77.25") == {
+        "name": "Park", "lat": 12.5, "lng": 77.25, "zoom": 15}
+    assert parse_maps_url("https://maps.google.com/?q=12.97,77.59")["lat"] == 12.97
+    assert parse_maps_url("https://www.google.com/maps/search/?api=1&query=Eiffel+Tower")["query"] == "Eiffel Tower"
+    assert parse_maps_url("https://evil.example/maps/@1,2,3z") is None
+
+    hops = []
+
+    def handler(request):
+        hops.append(str(request.url))
+        if request.url.host == "maps.app.goo.gl":
+            return httpx.Response(302, headers={"location": "https://www.google.com/maps/place/Home/@10.5,20.25,18z"})
+        return httpx.Response(200)
+
+    pin = GoogleMaps(transport=httpx.MockTransport(handler)).resolve("https://maps.app.goo.gl/abc")
+    assert (pin["lat"], pin["lng"], pin["name"]) == (10.5, 20.25, "Home") and hops == ["https://maps.app.goo.gl/abc"]
+
+    def evil(request):
+        return httpx.Response(302, headers={"location": "http://169.254.169.254/latest"})
+
+    with pytest.raises(GoogleMapsError):
+        GoogleMaps(transport=httpx.MockTransport(evil)).resolve("https://maps.app.goo.gl/x")
+
+
+def test_resolve_url_endpoint_and_google_session_off(use_fake):
+    client = use_fake(FakeGemini())
+    r = client.post("/api/geo/resolve-url", json={"url": "https://www.google.com/maps/@40.7,-74.0,16z"})
+    assert r.status_code == 200 and r.json()["lat"] == 40.7
+    assert client.post("/api/geo/resolve-url", json={"url": "https://example.com/nothing"}).status_code == 422
+    assert client.get("/api/geo/google-session").status_code in (404, 200)
