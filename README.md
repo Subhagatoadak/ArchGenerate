@@ -58,6 +58,20 @@ To pick a model, set `GEMINI_MODEL` in `backend/.env` (default: `gemini-3.5-flas
 **Single-server mode:** run `npm run build` in `frontend/`. FastAPI then serves the built app from
 `frontend/dist` at http://localhost:8000.
 
+## Docker
+
+```bash
+cp backend/.env.example backend/.env    # then put your key in GEMINI_API_KEY
+docker compose up --build               # open http://localhost:8080
+```
+
+There are two containers:
+
+- `backend`: FastAPI and uvicorn. It reads `GEMINI_API_KEY` and `GEMINI_MODEL` from `backend/.env`.
+- `frontend`: the built React app, served by nginx. nginx also forwards `/api` to the backend.
+
+Set `PORT=9000 docker compose up` to use a different port.
+
 ## Tests
 
 ```bash

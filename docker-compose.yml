@@ -1,0 +1,17 @@
+services:
+  backend:
+    build: ./backend
+    # GEMINI_API_KEY (and optional GEMINI_MODEL) come from backend/.env
+    env_file:
+      - path: ./backend/.env
+        required: false
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
