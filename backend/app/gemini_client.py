@@ -12,10 +12,21 @@ from google import genai
 from google.genai import types
 
 DEFAULT_MODEL = "gemini-3.5-flash"
+# Image models tried in order (the first that exists for this key is remembered).
+# Override with GEMINI_IMAGE_MODEL.
+IMAGE_MODELS = ["gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview", "gemini-2.5-flash-image"]
 
 
 class GeminiError(RuntimeError):
     """Raised when Gemini is unavailable or returns unusable output."""
+
+
+@dataclass
+class ImageResult:
+    data: bytes
+    mime_type: str
+    text: str = ""
+    model: str = ""
 
 
 @dataclass
@@ -96,6 +107,59 @@ class GeminiService:
             raise GeminiError(f"Gemini request failed: {exc}") from exc
 
         return GeminiResult(data=extract_json(response.text or ""), sources=_sources(response))
+
+    def generate_image(
+        self, prompt: str, images: list[tuple[bytes, str]] | None = None, *, aspect_ratio: str = "16:9"
+    ) -> ImageResult:
+        """Generate one image from a text prompt plus reference images (image-to-image)."""
+        pinned = os.getenv("GEMINI_IMAGE_MODEL")
+        models = [pinned] if pinned else ([self._image_model] if getattr(self, "_image_model", None) else IMAGE_MODELS)
+        parts = [types.Part.from_bytes(data=b, mime_type=m) for b, m in images or []] + [types.Part(text=prompt)]
+        config = types.GenerateContentConfig(
+            response_modalities=["TEXT", "IMAGE"],
+            image_config=types.ImageConfig(aspect_ratio=aspect_ratio),
+            temperature=0.6,
+        )
+        tried: list[str] = []
+        for model in models:
+            tried.append(model)
+            try:
+                response = self.client.models.generate_content(
+                    model=model, contents=[types.Content(role="user", parts=parts)], config=config
+                )
+            except GeminiError:
+                raise
+            except Exception as exc:  # SDK raises various error types
+                if _missing_model(exc) and not pinned:
+                    continue
+                raise GeminiError(f"Image generation failed: {exc}") from exc
+            text, image = "", None
+            for cand in getattr(response, "candidates", None) or []:
+                for part in getattr(getattr(cand, "content", None), "parts", None) or []:
+                    if getattr(part, "inline_data", None) and part.inline_data.data and image is None:
+                        image = (part.inline_data.data, part.inline_data.mime_type or "image/png")
+                    elif getattr(part, "text", None):
+                        text += part.text
+            if image is None:
+                reason = ""
+                for cand in getattr(response, "candidates", None) or []:
+                    reason = str(getattr(cand, "finish_reason", "") or "")
+                raise GeminiError(
+                    "The image model returned no picture"
+                    + (f" ({reason})" if reason else "")
+                    + (f": {text.strip()[:200]}" if text.strip() else ". Try again or change the description.")
+                )
+            self._image_model = model
+            return ImageResult(data=image[0], mime_type=image[1], text=text.strip(), model=model)
+        raise GeminiError(
+            "No Gemini image model is available for this API key (tried " + ", ".join(tried)
+            + "). Set GEMINI_IMAGE_MODEL in backend/.env to an image model your key can use."
+        )
+
+
+def _missing_model(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return any(k in text for k in ("not found", "404", "is not supported", "not available", "unknown model", "does not exist"))
 
 
 def _sources(response: Any) -> list[dict[str, str]]:

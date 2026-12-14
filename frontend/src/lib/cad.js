@@ -27,10 +27,17 @@ export const LAYERS = {
   'S-COLS': { aci: 1, lw: 0.35, lt: 'CONTINUOUS', desc: 'Columns' },
   'S-BEAM': { aci: 6, lw: 0.25, lt: 'HIDDEN', desc: 'Beams (above)' },
   'S-FNDN': { aci: 5, lw: 0.25, lt: 'HIDDEN', desc: 'Footings (below)' },
+  'A-ELEV': { aci: 7, lw: 0.25, lt: 'CONTINUOUS', desc: 'Elevation lines' },
+  'A-ELEV-OTLN': { aci: 7, lw: 0.5, lt: 'CONTINUOUS', desc: 'Elevation outline' },
+  'A-ELEV-GRND': { aci: 7, lw: 0.7, lt: 'CONTINUOUS', desc: 'Ground line' },
+  'A-ELEV-GRND-PATT': { aci: 8, lw: 0.09, lt: 'CONTINUOUS', desc: 'Ground hatch' },
+  'A-ROOF': { aci: 30, lw: 0.35, lt: 'CONTINUOUS', desc: 'Roof' },
+  'A-SECT': { aci: 8, lw: 0.09, lt: 'CONTINUOUS', desc: 'Section poche' },
+  'A-SECT-OTLN': { aci: 7, lw: 0.7, lt: 'CONTINUOUS', desc: 'Cut lines (section)' },
 }
 
 export const ACI_RGB = {
-  1: '#ff3b30', 2: '#ffd60a', 3: '#30d158', 4: '#40c8e0', 5: '#4c7dff', 6: '#e35bff', 7: '#ffffff', 8: '#8e8e93', 9: '#c0c0c0',
+  1: '#ff3b30', 2: '#ffd60a', 3: '#30d158', 4: '#40c8e0', 5: '#4c7dff', 6: '#e35bff', 7: '#ffffff', 8: '#8e8e93', 9: '#c0c0c0', 30: '#ff7f00',
 }
 
 const STRUCT = ['column', 'beam', 'footing']
@@ -53,7 +60,7 @@ function circlePts(cx, cy, rx, ry, n = 24) {
   return Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * 2 * Math.PI) * rx, cy + Math.sin((i / n) * 2 * Math.PI) * ry])
 }
 
-function makeOut() {
+export function makeOut() {
   const out = []
   const P = {
     out,
@@ -150,7 +157,7 @@ export function unionOutline(rects, eps = 1e-4) {
 // ---------------------------------------------------------------------------
 // dimensions
 // ---------------------------------------------------------------------------
-function dimLine(P, a, b, off, unit, { h = 0.18, ext = true, label, suffix } = {}) {
+export function dimLine(P, a, b, off, unit, { h = 0.18, ext = true, label, suffix } = {}) {
   // a, b: measured points. off: signed perpendicular offset of the dimension line.
   const len = Math.hypot(b[0] - a[0], b[1] - a[1])
   if (len < 0.05) return

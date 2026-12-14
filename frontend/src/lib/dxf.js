@@ -3,6 +3,7 @@
 // linetypes, one plan per floor laid out side by side, drawn at 1:1 in millimetres (metric)
 // or inches (imperial).
 import { LAYERS, arcPoints, cadPrimitives, levelName, levelsOf, primBounds } from './cad'
+import { allViews } from './elevations'
 import { unitsOf } from './units'
 
 const LTYPES = {
@@ -54,6 +55,16 @@ export function drawingToDxf(drawing, opts = {}) {
     sheets.push({ lvl, prims, dx, dy, b })
     cursor += b.w + 8
   }
+  // elevations and sections in a row below the plans (each carries its own title)
+  if (opts.elevations !== false) {
+    const rowY = Math.max(...sheets.map((s) => s.b.h)) + 10
+    let cx = 0
+    for (const v of allViews(drawing, opts.cuts)) {
+      const b = primBounds(v.prims)
+      sheets.push({ view: v.key, prims: v.prims, dx: cx - b.x, dy: rowY - b.y, b })
+      cx += b.w + 8
+    }
+  }
   const tf = (s) => ([x, y]) => [(x + s.dx) * k, -(y + s.dy) * k]
 
   const W = new Writer()
@@ -93,6 +104,7 @@ export function drawingToDxf(drawing, opts = {}) {
       }
     }
     // sheet title under each floor
+    if (s.view) continue
     const tb = T([s.b.x, s.b.y + s.b.h + 1.2])
     const scaleTxt = ascii(`${levelName(s.lvl).toUpperCase()} PLAN`)
     E.g(0, 'TEXT').g(8, 'A-ANNO-TTLB').g(10, tb[0]).g(20, tb[1]).g(30, 0).g(40, 0.45 * k).g(1, scaleTxt).g(7, 'STANDARD')

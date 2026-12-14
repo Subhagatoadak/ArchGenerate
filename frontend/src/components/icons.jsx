@@ -3,7 +3,7 @@ import {
   Flower2, Footprints, Fuel, Hammer, Hand, Hospital, Lamp, LandPlot, Landmark, Minus, Monitor, MousePointer2, Pencil,
   Pill, Refrigerator, Ruler, Scale, School, ShoppingBag, ShowerHead, Siren, SlidersHorizontal, Sofa, Sprout, Square,
   Toilet, TrainFront, TreeDeciduous, Trees, Type, Utensils, UtensilsCrossed, Waves, Map as MapIcon, ChevronsUp, Leaf,
-  Cylinder, RectangleHorizontal, SquareDashed, Flame, Tv, Library, Table2, Box, Boxes, Frame, ChefHat, WashingMachine, Layers, Droplet,
+  Cylinder, RectangleHorizontal, SquareDashed, Flame, Tv, Library, Table2, Box, Boxes, Frame, ChefHat, WashingMachine, Layers, Droplet, Calculator, ShieldCheck,
 } from 'lucide-react'
 
 export const TOOL_ICONS = {
@@ -22,6 +22,7 @@ TOOL_ICONS['furniture:sink'] = Droplet
 
 export const TAB_ICONS = {
   layers: Layers, tools: Pencil, props: SlidersHorizontal, site: MapIcon, rules: Scale, structure: Building2, build: ClipboardList, interior: Sofa,
+  cost: Calculator, review: ShieldCheck,
 }
 
 // Amenity categories: icon + accent colour (used in lists and map markers)

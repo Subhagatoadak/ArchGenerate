@@ -29,4 +29,6 @@ export const api = {
   importPlan: (body) => post('/api/import-plan', body),
   validate: (body) => post('/api/validate', body),
   resolveMapLink: (url) => post('/api/geo/resolve-url', { url }),
+  costRates: (body) => post('/api/cost-rates', body),
+  render: (body) => post('/api/render', body),
 }

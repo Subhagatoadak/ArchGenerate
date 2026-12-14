@@ -26,9 +26,9 @@ function style(p, mode, px, lwScale, color) {
 }
 
 function fillOf(p, mode, color) {
-  if (mode === 'print') return p.l === 'S-COLS' ? '#111' : '#cfcfd4'
+  if (mode === 'print') return p.l === 'S-COLS' ? '#111' : p.l === 'A-SECT' ? '#3f3f46' : '#cfcfd4'
   if (mode === 'measure') return color || '#3b5bdb'
-  return p.l === 'S-COLS' ? '#ff3b30' : '#3a3a40'
+  return p.l === 'S-COLS' ? '#ff3b30' : p.l === 'A-SECT' ? '#6b6b75' : '#3a3a40'
 }
 
 export const CadPrims = memo(function CadPrims({ prims, mode = 'dark', px = 0.02, lwScale = 0.1, minTextPx = 0, color, textColor, halo }) {

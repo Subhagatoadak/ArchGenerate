@@ -3,19 +3,20 @@ import { Circle, LayersControl, MapContainer, Marker, Polygon, Polyline, Popup, 
 import L from 'leaflet'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ExternalLink, Home, Link2, List, LocateFixed, MapPin, Search, Trash2, Upload, X } from 'lucide-react'
+import { ExternalLink, Home, Link2, List, LocateFixed, Map as MapIcon, MapPin, MousePointerClick, Satellite, Search, Trash2, Upload, X } from 'lucide-react'
 import { AMENITY } from './icons'
 import 'leaflet/dist/leaflet.css'
 import { drawingBounds, num } from '../lib/drawing'
 import { api } from '../lib/api'
-import { googleDirections, googleMapsAt, isShortMapsLink, parseMapsUrl, parsePinsFile } from '../lib/geo'
+import { googleDirections, googleEmbedUrl, googleMapsAt, looksLikeLocation, parseMapsUrl, parsePinsFile, urlIn } from '../lib/geo'
 
 const PIN_ICON = L.divIcon({
   className: 'gpin',
   html: '<svg viewBox="0 0 24 34" width="26" height="36"><path d="M12 0C5.4 0 0 5.3 0 11.9 0 20.8 12 34 12 34s12-13.2 12-22.1C24 5.3 18.6 0 12 0z" fill="#ea4335" stroke="#a52714" stroke-width="1"/><circle cx="12" cy="12" r="4.4" fill="#7a1d10"/></svg>',
   iconSize: [26, 36], iconAnchor: [13, 36], popupAnchor: [0, -32],
 })
-const looksLikeLink = (t) => /^(https?:\/\/|www\.|maps\.|goo\.gl|maps\.app\.goo\.gl)/i.test(t.trim()) || /^-?\d{1,3}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$/.test(t.trim())
+const looksLikeLink = looksLikeLocation
+const MODE_KEY = 'archgenerate:mapmode'
 const haversine = (a, b) => {
   const R = 6371000, r = Math.PI / 180
   const dLat = (b.lat - a.lat) * r, dLon = ((b.lng ?? b.lon) - (a.lng ?? a.lon)) * r
@@ -61,6 +62,11 @@ function ClickToPlace({ onPick }) {
   return null
 }
 
+function TrackView({ viewRef }) {
+  const map = useMapEvents({ moveend: () => { const c = map.getCenter(); viewRef.current = { lat: c.lat, lng: c.lng, zoom: map.getZoom() } } })
+  return null
+}
+
 function FlyTo({ site }) {
   const map = useMap()
   useEffect(() => {
@@ -99,6 +105,19 @@ export default function MapView({ site, onSite, nearby, drawing, activeCategory,
   const [searching, setSearching] = useState(false)
   const [err, setErr] = useState('')
   const center = site ? [site.lat, site.lon] : [20.59, 78.96]
+  const [mode, setModeState] = useState(() => localStorage.getItem(MODE_KEY) || 'google')
+  const [satellite, setSatellite] = useState(false)
+  const [gfocus, setGFocus] = useState(() => (site ? { lat: site.lat, lng: site.lon, zoom: 18 } : null))
+  const [note, setNote] = useState('')
+  const viewRef = useRef(site ? { lat: site.lat, lng: site.lon, zoom: 16 } : { lat: 20.59, lng: 78.96, zoom: 5 })
+  const setMode = (m) => {
+    setModeState(m)
+    try { localStorage.setItem(MODE_KEY, m) } catch { /* ignore */ }
+    if (m === 'google' && !gfocus) setGFocus({ ...viewRef.current, zoom: Math.max(viewRef.current.zoom, 5), view: true })
+  }
+  useEffect(() => { if (site) setGFocus({ lat: site.lat, lng: site.lon, zoom: 19 }) }, [site?.lat, site?.lon]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (note) { const id = setTimeout(() => setNote(''), 7000); return () => clearTimeout(id) } return undefined }, [note])
+  useEffect(() => { if (target?.lat !== undefined) setGFocus({ lat: target.lat, lng: target.lng, zoom: target.zoom || 17 }) }, [target])
 
   const pick = async (lat, lon) => {
     setErr('')
@@ -119,22 +138,25 @@ export default function MapView({ site, onSite, nearby, drawing, activeCategory,
     else if (fly && located.length > 1) setTarget({ bounds: located.map((p) => [p.lat, p.lng]) })
   }
 
-  // Google Maps link / coordinates → pin
+  // Google Maps link (also inside share text) / plus code / coordinates → pin (and plot, if none yet)
   const resolveLink = async (text) => {
-    setSearching(true); setErr(''); setResults([])
+    setSearching(true); setErr(''); setNote(''); setResults([])
     try {
-      let r = isShortMapsLink(text) ? null : parseMapsUrl(text)
-      if (!r) r = await api.resolveMapLink(text)
-      if (r.lat === undefined && r.query) {
-        const g = await api.geocode(r.query)
-        if (!g.length) throw new Error(`Google Maps link is for "${r.query}", but that place could not be found on the map.`)
-        r = { ...r, lat: g[0].lat, lng: g[0].lon, address: g[0].display_name }
+      const url = urlIn(text)
+      const alone = url && url === text.trim()
+      let r = alone ? parseMapsUrl(url) : !url && /^-?\d/.test(text.trim()) ? parseMapsUrl(text) : null
+      if (!r || r.lat === undefined) r = await api.resolveMapLink(text.trim())
+      if (r.lat === undefined) {
+        throw new Error(`That Google Maps link only has a name${r.query ? ` (“${r.query}”)` : ''} and it couldn't be found on the free map. Search for the street or area instead, or switch to Plot editor and click the spot.`)
       }
-      if (r.lat === undefined) throw new Error('No location in that link.')
-      const pinObj = { id: `pin-${Date.now().toString(36)}`, name: r.name || r.query || 'Google Maps pin', lat: r.lat, lng: r.lng, url: text.startsWith('http') ? text : undefined, address: r.address, source: 'google_maps', zoom: r.zoom }
+      const name = r.name || r.query || (url ? 'Google Maps pin' : text.trim().slice(0, 60))
+      const pinObj = { id: `pin-${Date.now().toString(36)}`, name, lat: r.lat, lng: r.lng, url: url || undefined, address: r.address, source: r.source || 'google_maps', zoom: r.zoom }
       addPins([pinObj])
       setQ('')
       setShowPins(true)
+      if (!site) pick(r.lat, r.lng)
+      if (r.approximate) setNote(`Placed approximately (the link only had a name, matched by its area). Check the spot${mode === 'google' ? ' in Plot editor' : ''} and drag your plot marker if needed.`)
+      else setNote(site ? `Pinned “${name}”. Click the pin to use it as your plot.` : `Your plot is set to “${name}”.`)
     } catch (ex) {
       setErr(ex.message)
     } finally {
@@ -177,12 +199,13 @@ export default function MapView({ site, onSite, nearby, drawing, activeCategory,
     e.preventDefault()
     if (q.trim().length < 2) return
     if (looksLikeLink(q)) { resolveLink(q); return }
+    if (mode === 'google') setGFocus({ q: q.trim(), zoom: 16 })
     setSearching(true)
-    setErr('')
+    setErr(''); setNote('')
     try {
       const r = await api.geocode(q)
       setResults(r)
-      if (!r.length) setErr('No places found')
+      if (!r.length) setErr(mode === 'google' ? 'Google shows it on the map, but it has no exact address to set your plot. Paste its Google Maps link (Share → Copy link) to pin it.' : 'No places found')
     } catch (ex) {
       setErr(ex.message)
     } finally {
@@ -195,9 +218,14 @@ export default function MapView({ site, onSite, nearby, drawing, activeCategory,
 
   return (
     <div className="mapview">
+      {mode === 'google' && (
+        <iframe className="gmaps-frame" title="Google Maps" data-testid="google-map" loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen
+          src={googleEmbedUrl({ ...(gfocus || viewRef.current), zoom: gfocus?.zoom ?? viewRef.current.zoom, satellite, marker: !!gfocus && !gfocus.view })} />
+      )}
+      <div className={`leaflet-wrap${mode === 'google' ? ' behind' : ''}`}>
       <MapContainer center={center} zoom={site ? 16 : 5} className="leaflet-root" zoomControl={false}>
         <LayersControl position="bottomright">
-          <LayersControl.BaseLayer checked name="Street map">
+          <LayersControl.BaseLayer checked={!googleTiles} name="Street map">
             <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
           </LayersControl.BaseLayer>
           <LayersControl.BaseLayer name="Satellite">
@@ -209,12 +237,13 @@ export default function MapView({ site, onSite, nearby, drawing, activeCategory,
             </LayersControl.BaseLayer>
           )}
           {googleTiles && (
-            <LayersControl.BaseLayer name="Google map">
+            <LayersControl.BaseLayer checked name="Google map">
               <TileLayer attribution="Map data &copy; Google" url="/api/geo/google-tile/roadmap/{z}/{x}/{y}" maxZoom={21} />
             </LayersControl.BaseLayer>
           )}
         </LayersControl>
         <FitTo target={target} />
+        <TrackView viewRef={viewRef} />
         {pins.filter((p) => p.lat !== undefined).map((p) => (
           <Marker key={p.id} position={[p.lat, p.lng]} icon={PIN_ICON}>
             <Tooltip direction="top" offset={[0, -34]}>{p.name}</Tooltip>
@@ -259,19 +288,22 @@ export default function MapView({ site, onSite, nearby, drawing, activeCategory,
           </>
         )}
       </MapContainer>
+      </div>
 
       <form className="map-search" onSubmit={search}>
         <Search size={17} className="muted" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a place, or paste a Google Maps link…" aria-label="Search or paste a Google Maps link"
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search, or paste a Google Maps link / share text / plus code…" aria-label="Search or paste a Google Maps link"
           onPaste={(e) => { const t = e.clipboardData.getData('text'); if (looksLikeLink(t)) { e.preventDefault(); setQ(t); resolveLink(t) } }} />
         <button className="btn primary" disabled={searching}>{searching ? '…' : looksLikeLink(q) ? <><Link2 size={15} /> Pin</> : 'Search'}</button>
         <button type="button" className="icon-btn" title="Import pins (Google My Maps KML, Takeout Saved Places JSON, CSV)" onClick={() => fileRef.current?.click()}><Upload size={17} /></button>
         <input ref={fileRef} type="file" hidden accept=".kml,.json,.geojson,.csv,.kmz" data-testid="pin-file" onChange={(e) => importFile(e.target.files?.[0])} />
         {pins.length > 0 && <button type="button" className={`icon-btn${showPins ? ' on' : ''}`} title="Pins" onClick={() => setShowPins((v) => !v)}><List size={17} /><span className="pin-count">{pins.length}</span></button>}
         <button type="button" className="icon-btn" title="Use my current location" onClick={() => navigator.geolocation?.getCurrentPosition((p) => pick(p.coords.latitude, p.coords.longitude), () => setErr('Location permission denied'))}><LocateFixed size={17} /></button>
-        {(results.length > 0 || err) && (
+        {(results.length > 0 || err || note) && (
           <div className="map-results">
-            {err && <div className="muted small">{err}</div>}
+            {err && <div className="map-msg error">{err}</div>}
+            {note && !err && <div className="map-msg">{note}<button type="button" className="link tiny" onClick={() => setNote('')}>OK</button></div>}
+            {results.length > 0 && <div className="muted tiny map-results-head">Pick one to set your plot</div>}
             {results.map((r, i) => (
               <button key={i} type="button" onClick={() => { setResults([]); onSite({ lat: r.lat, lon: r.lon, address: r.display_name, country: r.country, state: r.state, city: r.city }) }}>
                 {r.display_name}
@@ -301,12 +333,26 @@ export default function MapView({ site, onSite, nearby, drawing, activeCategory,
           </ul>
         </div>
       )}
-      {site && (
-        <a className="map-gmaps btn sm" href={googleMapsAt(site.lat, site.lon)} target="_blank" rel="noreferrer" title="Open your plot in Google Maps">
-          <ExternalLink size={13} /> Open in Google Maps
-        </a>
+      <div className="map-mode">
+        <div className="seg">
+          <button className={mode === 'google' ? 'on' : ''} onClick={() => setMode('google')} title="The real Google Maps (search places, satellite, Street View)"><MapIcon size={14} /> Google Maps</button>
+          <button className={mode === 'editor' ? 'on' : ''} onClick={() => setMode('editor')} title="Click to place your plot, see your building outline, nearby places and pins"><MousePointerClick size={14} /> Plot editor</button>
+        </div>
+        {mode === 'google' && <button className={`gm-sat${satellite ? ' on' : ''}`} onClick={() => setSatellite((v) => !v)}><Satellite size={14} /> Satellite</button>}
+        {site && (
+          <a className="gm-sat" href={googleMapsAt(site.lat, site.lon)} target="_blank" rel="noreferrer" title="Open your plot in the Google Maps app or website">
+            <ExternalLink size={13} /> Open in Google Maps
+          </a>
+        )}
+      </div>
+      {!site && (
+        <div className="map-hint" data-testid="map-hint">
+          <MapPin size={16} />
+          <span>{mode === 'google'
+            ? <>Find your plot: <b>search</b> it, or <b>paste a Google Maps link</b> (Share → Copy link). To click the exact spot, switch to <b>Plot editor</b>.</>
+            : <><b>Click the map</b> where your plot is, search, or paste a Google Maps link.</>}</span>
+        </div>
       )}
-      {!site && <div className="map-hint"><MapPin size={14} /> Click the map, search, or paste a Google Maps link to place your plot</div>}
     </div>
   )
 }

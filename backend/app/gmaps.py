@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, unquote_plus, urlsplit
 
 import httpx
@@ -110,6 +110,112 @@ def parse_maps_url(url: str) -> dict[str, Any] | None:
     return out or None
 
 
+# ---------------------------------------------------------------------------
+# Plus codes (Open Location Code), as shown in Google Maps: "7JVW+HG Bengaluru"
+# or the full form "7J4VXJ7V+HG".
+# ---------------------------------------------------------------------------
+OLC_ALPHABET = "23456789CFGHJMPQRVWX"
+_PAIR_RES = [20.0, 1.0, 0.05, 0.0025, 0.000125]
+PLUS_CODE = re.compile(r"(?<![0-9A-Z+])([23456789CFGHJMPQRVWX]{2,8}0*\+[23456789CFGHJMPQRVWX]{0,7})(?![0-9A-Z+])", re.I)
+
+
+def _olc_decode(code: str) -> tuple[float, float]:
+    """Centre of a full plus code."""
+    code = code.upper().replace("+", "").rstrip("0")
+    lat, lng = -90.0, -180.0
+    lat_res = lng_res = 0.0
+    for i, ch in enumerate(code[:10]):
+        v = OLC_ALPHABET.index(ch)
+        res = _PAIR_RES[i // 2]
+        if i % 2 == 0:
+            lat += v * res
+            lat_res = res
+        else:
+            lng += v * res
+            lng_res = res
+    for ch in code[10:15]:
+        v = OLC_ALPHABET.index(ch)
+        lat_res /= 5
+        lng_res /= 4
+        lat += (v // 4) * lat_res
+        lng += (v % 4) * lng_res
+    return lat + lat_res / 2, lng + lng_res / 2
+
+
+def _olc_prefix(lat: float, lng: float, n: int) -> str:
+    lat = min(max(lat, -90), 89.9999999) + 90
+    lng = ((lng + 180) % 360)
+    out = ""
+    for i in range(5):
+        res = _PAIR_RES[i]
+        a, b = int(lat // res), int(lng // res)
+        out += OLC_ALPHABET[a % 20] + OLC_ALPHABET[b % 20]
+        lat -= a * res
+        lng -= b * res
+    return out[:n]
+
+
+def decode_plus_code(code: str, ref: tuple[float, float] | None = None) -> tuple[float, float]:
+    """Decode a plus code; short codes (e.g. "7JVW+HG") need a nearby reference point."""
+    code = code.strip().upper()
+    sep = code.index("+")
+    if sep == 8:
+        return _olc_decode(code)
+    if ref is None:
+        raise GoogleMapsError("That plus code is short: add the town, e.g. \"7JVW+HG Bengaluru\".")
+    pad = 8 - sep
+    resolution = 20 ** (2 - pad / 2)
+    lat, lng = _olc_decode(_olc_prefix(ref[0], ref[1], pad) + code)
+    half = resolution / 2
+    if ref[0] + half < lat and lat - resolution >= -90:
+        lat -= resolution
+    elif ref[0] - half > lat and lat + resolution <= 90:
+        lat += resolution
+    if ref[1] + half < lng:
+        lng -= resolution
+    elif ref[1] - half > lng:
+        lng += resolution
+    return lat, lng
+
+
+_URL_IN_TEXT = re.compile(r"(?:https?://|(?<![\w.])(?:www\.|maps\.)?(?=(?:google\.|maps\.app\.goo\.gl|goo\.gl/maps)))[^\s<>\"']+", re.I)
+
+
+def find_location_text(text: str) -> dict[str, str]:
+    """Pick what to resolve out of pasted text: a link, a plus code, coordinates or a place name.
+
+    Google Maps' Share button copies "Place name, address" + newline + link, so the link is
+    rarely the whole text.
+    """
+    text = (text or "").strip()
+    m = _URL_IN_TEXT.search(text)
+    if m:
+        url = m[0].rstrip(".,;)]")
+        label = text[: m.start()].strip(" \n\t-–—:|")
+        return {"kind": "url", "value": url, "label": label}
+    pc = PLUS_CODE.search(text)
+    if pc:
+        rest = (text[: pc.start()] + " " + text[pc.end():]).strip(" ,\n\t")
+        return {"kind": "plus_code", "value": pc[1].upper(), "label": rest}
+    pair = _PAIR.search(text)
+    if pair and _valid(float(pair[1]), float(pair[2])):
+        return {"kind": "coords", "value": f"{pair[1]},{pair[2]}", "label": ""}
+    return {"kind": "query", "value": text, "label": ""}
+
+
+def query_variants(query: str) -> list[str]:
+    """Simpler versions of a place query to retry with: drop the business name, then the street."""
+    parts = [p.strip() for p in re.split(r"[,\n]", query) if p.strip()]
+    out = [", ".join(parts)]
+    for i in range(1, min(len(parts) - 2, 3) + 1):  # keep at least two parts (street/area + town)
+        out.append(", ".join(parts[i:]))
+    seen: list[str] = []
+    for q in out:
+        if q and q not in seen:
+            seen.append(q)
+    return seen
+
+
 class GoogleMaps:
     def __init__(self, api_key: str = "", transport: httpx.BaseTransport | None = None):
         self.api_key = api_key.strip()
@@ -154,9 +260,37 @@ class GoogleMaps:
                 return current
         raise GoogleMapsError("Too many redirects.")
 
-    def resolve(self, url: str) -> dict[str, Any]:
-        target = url.strip()
-        if "://" not in target and re.match(r"(?:[a-z0-9-]+\.)+[a-z]{2,}/", target, re.I):
+    def resolve(self, text: str, geocode: Callable[[str], dict[str, Any] | None] | None = None) -> dict[str, Any]:
+        """Pin from pasted text: a Google Maps link (also inside share text), a plus code or coordinates.
+
+        geocode(query) -> {lat, lng, address} is used for links that carry only a place name and
+        for short plus codes; Google's Geocoding API is tried first when a key is configured.
+        """
+        found = find_location_text(text)
+        kind, value = found["kind"], found["value"]
+        lookup = self._geocoder(geocode)
+        if kind == "plus_code":
+            ref = None
+            if value.index("+") < 8:
+                if not found["label"]:
+                    raise GoogleMapsError('That plus code is short: add the town, e.g. "7JVW+HG Bengaluru".')
+                hit = lookup(found["label"])
+                if not hit:
+                    raise GoogleMapsError(f"Couldn't find \"{found['label']}\" to place the plus code.")
+                ref = (hit["lat"], hit["lng"])
+            lat, lng = decode_plus_code(value, ref)
+            return {"lat": round(lat, 7), "lng": round(lng, 7), "name": f"{value} {found['label']}".strip(),
+                    "zoom": 19, "source": "plus_code", "needs_geocode": False}
+        if kind == "coords":
+            lat, lng = (float(v) for v in value.split(","))
+            return {"lat": lat, "lng": lng, "source": "coordinates", "needs_geocode": False}
+        if kind != "url":
+            raise GoogleMapsError(
+                "Paste a Google Maps link, a plus code (7JVW+HG Bengaluru) or coordinates. "
+                "In Google Maps, open the place, press Share and copy the link."
+            )
+        target = value
+        if "://" not in target:
             target = "https://" + target
         if is_short_link(target):
             target = self.expand(target)
@@ -165,10 +299,51 @@ class GoogleMaps:
             raise GoogleMapsError(
                 "No location found in that link. In Google Maps, open the place, press Share and copy the link."
             )
+        if found["label"] and ("name" not in pin or "lat" not in pin):
+            pin["name"] = found["label"].split("\n")[0].strip()[:120]
+        if "lat" not in pin:
+            # name-only links (e.g. ?q=Cafe+Name&ftid=...): look the place up, simplest last
+            queries = query_variants(pin.get("query") or found["label"] or "")
+            if found["label"]:
+                queries = [q for q in query_variants(found["label"]) if q not in queries] + queries
+            for q in queries:
+                hit = lookup(q)
+                if hit:
+                    pin.update(lat=hit["lat"], lng=hit["lng"], address=hit.get("address"), approximate=q != queries[0])
+                    break
         pin["source"] = "google_maps"
         pin["url"] = target
         pin["needs_geocode"] = "lat" not in pin
         return pin
+
+    def _geocoder(self, fallback: Callable[[str], dict[str, Any] | None] | None) -> Callable[[str], dict[str, Any] | None]:
+        def lookup(query: str) -> dict[str, Any] | None:
+            if not query.strip():
+                return None
+            if self.configured:
+                try:
+                    hit = self.geocode(query)
+                    if hit:
+                        return hit
+                except GoogleMapsError:
+                    pass
+            return fallback(query) if fallback else None
+
+        return lookup
+
+    def geocode(self, query: str) -> dict[str, Any] | None:
+        """Google Geocoding API (needs GOOGLE_MAPS_API_KEY with the Geocoding API enabled)."""
+        try:
+            with self._client() as client:
+                r = client.get("https://maps.googleapis.com/maps/api/geocode/json", params={"address": query, "key": self.api_key})
+        except httpx.HTTPError as e:
+            raise GoogleMapsError(f"Google geocoding unreachable: {e.__class__.__name__}") from e
+        data = r.json() if r.status_code == 200 else {}
+        if data.get("status") != "OK" or not data.get("results"):
+            return None
+        top = data["results"][0]
+        loc = top["geometry"]["location"]
+        return {"lat": float(loc["lat"]), "lng": float(loc["lng"]), "address": top.get("formatted_address")}
 
     # --------------------------------------------------------------- tiles
     def tile_session(self, map_type: str = "satellite") -> dict[str, Any]:

@@ -17,6 +17,14 @@ class FakeGemini:
         self.error = error
         self.calls = []
 
+    def generate_image(self, prompt, images=None, **kwargs):
+        self.calls.append({"prompt": prompt, "images": images or [], **kwargs})
+        if self.error:
+            raise GeminiError(self.error)
+        from app.gemini_client import ImageResult
+
+        return ImageResult(data=b"\x89PNG\r\n\x1a\nfake", mime_type="image/png", text="Here you go", model="fake-image")
+
     def generate_json(self, system, contents, **kwargs):
         self.calls.append({"system": system, "contents": contents, **kwargs})
         if self.error:
@@ -310,3 +318,144 @@ def test_resolve_url_endpoint_and_google_session_off(use_fake):
     assert r.status_code == 200 and r.json()["lat"] == 40.7
     assert client.post("/api/geo/resolve-url", json={"url": "https://example.com/nothing"}).status_code == 422
     assert client.get("/api/geo/google-session").status_code in (404, 200)
+
+
+def test_cost_rates_are_validated(use_fake):
+    fake = FakeGemini(
+        data={"rates": {"rcc": "9,800", "paint": 150, "bogus": 3, "steel": -2, "door": 99999999, "plaster": "cheap"}, "notes": "CPWD DSR 2026"},
+        sources=[{"title": "CPWD", "uri": "https://cpwd.gov.in"}],
+    )
+    client = use_fake(fake)
+    items = [
+        {"key": "rcc", "label": "Reinforced concrete", "unit": "m3", "current": 9500},
+        {"key": "paint", "label": "Painting", "unit": "m2"},
+        {"key": "steel", "label": "Steel", "unit": "kg"},
+        {"key": "door", "label": "Doors", "unit": "item", "current": 18000},
+        {"key": "plaster", "label": "Plaster", "unit": "m2"},
+    ]
+    r = client.post("/api/cost-rates", json={"location": "Pune, India", "currency": "INR", "items": items})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["rates"] == {"rcc": 9800.0, "paint": 150.0}
+    assert body["notes"] == "CPWD DSR 2026"
+    assert len(body["warnings"]) == 4
+    assert fake.calls[0]["use_search"] is True
+    assert "per m3" in fake.calls[0]["contents"]
+    bad = client.post("/api/cost-rates", json={"location": "Pune", "currency": "rupees", "items": items})
+    assert bad.status_code == 422
+
+
+def test_google_share_text_plus_codes_and_name_only_links():
+    import httpx
+
+    from app.gmaps import GoogleMaps, GoogleMapsError, decode_plus_code
+
+    def handler(request):
+        if request.url.host == "maps.app.goo.gl":
+            # phone share links often expand to a name-only link
+            return httpx.Response(302, headers={"location": "https://maps.google.com/?q=Blue+Tokai+Coffee,+12th+Main+Rd,+Indiranagar,+Bengaluru&ftid=0x1:0x2"})
+        return httpx.Response(200)
+
+    looked_up = []
+
+    def geocode(q):
+        looked_up.append(q)
+        return {"lat": 12.97, "lng": 77.64, "address": "Indiranagar"} if q.startswith("12th Main") else None
+
+    gm = GoogleMaps(transport=httpx.MockTransport(handler))
+    share = "Blue Tokai Coffee Roasters\nBlue Tokai Coffee, 12th Main Rd, Indiranagar, Bengaluru\nhttps://maps.app.goo.gl/AbC123?g_st=ic"
+    pin = gm.resolve(share, geocode=geocode)
+    assert (pin["lat"], pin["lng"], pin["approximate"]) == (12.97, 77.64, True)
+    assert pin["name"] == "Blue Tokai Coffee Roasters"
+    assert "Bengaluru" not in looked_up  # never falls back to just the city
+
+    # plus codes: full, and short + town (Google HQ-style check against known decode)
+    lat, lng = decode_plus_code("8FVC9G8F+6X")
+    assert abs(lat - 47.3655625) < 1e-7 and abs(lng - 8.5249375) < 1e-7
+    pin = gm.resolve("9G8F+6X Zurich, Switzerland", geocode=lambda q: {"lat": 47.37, "lng": 8.54})
+    assert abs(pin["lat"] - 47.365562) < 1e-5 and pin["source"] == "plus_code"
+    with pytest.raises(GoogleMapsError):
+        gm.resolve("9G8F+6X")  # short code without a town
+    pin = gm.resolve("Dropped pin\n12.9716, 77.5946")
+    assert (pin["lat"], pin["lng"]) == (12.9716, 77.5946)
+    with pytest.raises(GoogleMapsError):
+        gm.resolve("just some words")
+
+
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 32).decode()
+HOUSE = {
+    "name": "House",
+    "settings": {"wall_height": 3, "exterior_material": "brick", "show_roof": True, "roof_style": "gable", "roof_material": "tiles",
+                 "roof_color": "#9a5b3f", "wall_color": "#f4f1ea"},
+    "elements": [
+        {"id": "liv", "type": "room", "name": "Living", "x": 0, "y": 0, "w": 6, "h": 5},
+        {"id": "bed", "type": "room", "name": "Bedroom", "x": 6, "y": 0, "w": 4, "h": 5},
+        {"id": "up", "type": "room", "name": "Study", "x": 0, "y": 0, "w": 6, "h": 5, "level": 1},
+        {"id": "d1", "type": "door", "x": 2, "y": 5, "width": 0.9},
+        {"id": "w1", "type": "window", "x": 7, "y": 5, "width": 1.5},
+        {"id": "w2", "type": "window", "x": 1, "y": 0, "width": 1.5},
+        {"id": "sofa", "type": "furniture", "kind": "sofa", "x": 1, "y": 1, "w": 2.2, "h": 0.9},
+        {"id": "t", "type": "tree", "kind": "palm", "x": 3, "y": 9},
+        {"id": "p", "type": "pool", "x": 0, "y": 7, "w": 4, "h": 2},
+    ],
+}
+
+
+def test_render_builds_a_faithful_brief_and_returns_the_image(use_fake):
+    fake = FakeGemini()
+    client = use_fake(fake)
+    r = client.post("/api/render", json={
+        "drawing": HOUSE, "view": "front", "time_of_day": "dusk", "season": "monsoon", "location": "Pune, India",
+        "references": [{"kind": "3d", "mime_type": "image/png", "data": PNG}, {"kind": "elevation", "mime_type": "image/png", "data": PNG}],
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert base64.b64decode(body["image"]).startswith(b"\x89PNG") and body["model"] == "fake-image"
+    prompt = fake.calls[0]["prompt"]
+    for expected in ("2-storey", "exposed brick", "gable roof", "clay roof tiles", "Front facade: 1 door, 1 window",
+                     "Back facade: 1 window", "palm tree", "pool", "blue-hour dusk", "monsoon", "Pune, India",
+                     "Image 1 is a simple 3D model", "Image 2 is the measured elevation", "FRONT facade"):
+        assert expected in prompt, expected
+    assert len(fake.calls[0]["images"]) == 2 and fake.calls[0]["aspect_ratio"] == "16:9"
+
+    # interior of a room lists its furniture
+    r = client.post("/api/render", json={"drawing": HOUSE, "view": "interior", "room_id": "liv"})
+    assert r.status_code == 200 and "ROOM: Living, 6.0 x 5.0 m" in fake.calls[-1]["prompt"] and "1 sofa" in fake.calls[-1]["prompt"]
+    assert client.post("/api/render", json={"drawing": HOUSE, "view": "interior"}).status_code == 422
+    # validation
+    bad = {"kind": "3d", "mime_type": "image/png", "data": base64.b64encode(b"GIF89a....").decode()}
+    assert client.post("/api/render", json={"drawing": HOUSE, "references": [bad]}).status_code == 422
+    assert client.post("/api/render", json={"drawing": HOUSE, "view": "spaceship"}).status_code == 422
+    assert client.post("/api/render", json={"drawing": {"elements": []}}).status_code == 400
+    assert use_fake(FakeGemini(error="quota")).post("/api/render", json={"drawing": HOUSE}).status_code == 502
+
+
+def test_image_model_fallback(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from app.gemini_client import GeminiService
+
+    monkeypatch.delenv("GEMINI_IMAGE_MODEL", raising=False)
+    tried = []
+
+    def generate_content(model, contents, config):
+        tried.append(model)
+        if model != "gemini-2.5-flash-image":
+            raise RuntimeError("404 NOT_FOUND: model is not found")
+        part = NS(inline_data=NS(data=b"\x89PNG...", mime_type="image/png"), text=None)
+        return NS(candidates=[NS(content=NS(parts=[NS(inline_data=None, text="ok"), part]), finish_reason="STOP")])
+
+    svc = GeminiService(api_key="k")
+    svc._client = NS(models=NS(generate_content=generate_content))
+    out = svc.generate_image("a house", [(b"\x89PNG", "image/png")])
+    assert out.model == "gemini-2.5-flash-image" and out.data.startswith(b"\x89PNG") and out.text == "ok"
+    assert len(tried) == 3
+    svc.generate_image("again")
+    assert tried[-1] == "gemini-2.5-flash-image" and len(tried) == 4  # the working model is remembered
+
+    def blocked(model, contents, config):
+        return NS(candidates=[NS(content=NS(parts=[NS(inline_data=None, text="I can't make that")]), finish_reason="SAFETY")])
+
+    svc._client = NS(models=NS(generate_content=blocked))
+    with pytest.raises(GeminiError, match="SAFETY"):
+        svc.generate_image("x")

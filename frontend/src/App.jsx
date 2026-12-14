@@ -4,7 +4,7 @@ import {
   ArrowDownToLine, ArrowUpToLine, Bone, Box, Building2, Camera, ChevronDown, Clapperboard, ClipboardPaste, Coffee, Command, Copy, Download, Eye, EyeOff,
   FileDown, FileImage, FilePlus2, FileText, FileUp, FolderOpen, Globe, Home, Image as ImageIcon, Layers as LayersIcon, LayoutGrid, Lock, LockOpen,
   Map as MapIcon, Maximize2, MousePointerClick, Palmtree, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PenTool, Play, Plus, Redo2,
-  RotateCw, Ruler, Save, Scissors, DraftingCompass, FileCode2, Share2, SlidersHorizontal, Sparkles, Sprout, SquareDashedMousePointer, Sun, Trash2, Undo2, Zap,
+  RotateCw, Ruler, Save, Scissors, Building, Calculator, ShieldCheck, History, DraftingCompass, FileCode2, Share2, SlidersHorizontal, Sparkles, Sprout, SquareDashedMousePointer, Sun, Trash2, Undo2, Zap,
 } from 'lucide-react'
 import { TAB_ICONS, TOOL_ICONS } from './components/icons'
 import Plan2D, { StaticPlan } from './components/Plan2D'
@@ -16,6 +16,10 @@ import Properties from './components/Properties'
 import Regulations from './components/Regulations'
 import SimBar from './components/SimBar'
 import Layers from './components/Layers'
+import Elevations from './components/Elevations'
+import CostPanel from './components/CostPanel'
+import ReviewPanel from './components/ReviewPanel'
+import RenderStudio from './components/RenderStudio'
 import { CommandPalette, ContextMenu } from './components/Overlays'
 import { BuildPanel, InteriorPanel, SitePanel, StructurePanel, guideMarkdown } from './components/Studios'
 import { api } from './lib/api'
@@ -28,6 +32,13 @@ import { projectMarkdown, reportHtml } from './lib/report'
 import { buildPdf } from './lib/pdf'
 import { drawingToDxf } from './lib/dxf'
 import { UNITS, UNIT_KEYS, unitsOf } from './lib/units'
+import { RATE_ITEMS, boqCsv, defaultCostConfig, estimate as estimateCost, money } from './lib/estimate'
+import { designChecks } from './lib/checks'
+import { allViews, elevationPrims, VIEWS } from './lib/elevations'
+import { RENDER_VIEWS, deleteRender, loadRenders, saveRender, toRef, viewLabel } from './lib/renders'
+import { CadPrims } from './components/CadDrawing'
+import { primBounds } from './lib/cad'
+import { loadVersions, makeVersion, storeVersions } from './lib/versions'
 
 const STORE = 'archgenerate:v2'
 const LAYOUT_STORE = 'archgenerate:layout'
@@ -52,6 +63,8 @@ const TABS = [
   ['structure', 'Structure'],
   ['build', 'Build'],
   ['interior', 'Interior'],
+  ['cost', 'Cost'],
+  ['review', 'Review'],
 ]
 const CAMERAS = [['iso', 'Perspective'], ['top', 'Top'], ['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['right', 'Right side']]
 const levelName = (l) => (l === 0 ? 'Ground floor' : `Floor ${l}`)
@@ -125,6 +138,16 @@ export default function App() {
   const [ctx, setCtx] = useState(null)
   const [viewOverride, setViewOverride] = useState(null)
   const [pdfBusy, setPdfBusy] = useState('')
+  const [elevTab, setElevTab] = useState('all')
+  const [cuts, setCuts] = useState(saved?.cuts || {})
+  const [costCfg, setCostCfg] = useState(() => ({ ...defaultCostConfig(saved?.location?.country), ...(saved?.cost || {}) }))
+  const [costAi, setCostAi] = useState(saved?.costAi || null)
+  const [renders, setRenders] = useState([])
+  const [renderJobs, setRenderJobs] = useState([])
+  const [capturing, setCapturing] = useState(false)
+  useEffect(() => { loadRenders().then(setRenders) }, [])
+  const [versions, setVersionsState] = useState(loadVersions)
+  const setVersions = (fn) => setVersionsState((v) => storeVersions(typeof fn === 'function' ? fn(v) : fn))
   const planRef = useRef()
   const sceneRef = useRef()
   const fileRef = useRef()
@@ -141,11 +164,11 @@ export default function App() {
   useEffect(() => {
     const id = setTimeout(() => {
       try {
-        localStorage.setItem(STORE, JSON.stringify({ drawing, messages: messages.slice(-60), location, regulations, site, nearby, siteAnalysis, structural, guide, interior, pins }))
+        localStorage.setItem(STORE, JSON.stringify({ drawing, messages: messages.slice(-60), location, regulations, site, nearby, siteAnalysis, structural, guide, interior, pins, cost: costCfg, costAi, cuts }))
       } catch { /* quota: ignore */ }
     }, 500)
     return () => clearTimeout(id)
-  }, [drawing, messages, location, regulations, site, nearby, siteAnalysis, structural, guide, interior, pins])
+  }, [drawing, messages, location, regulations, site, nearby, siteAnalysis, structural, guide, interior, pins, costCfg, costAi, cuts])
   useEffect(() => { try { localStorage.setItem(LAYOUT_STORE, JSON.stringify(layout)) } catch { /* ignore */ } }, [layout])
   useEffect(() => { if (toast) { const id = setTimeout(() => setToast(''), 3500); return () => clearTimeout(id) } }, [toast])
 
@@ -257,6 +280,151 @@ export default function App() {
     }
   }
 
+  // ------------------------------------------------------------------ cost, review, versions
+  const locationLabel = [location.city, location.state, location.country].filter(Boolean).join(', ') || site?.address || ''
+  const fetchRates = () => withLoading('cost', async () => {
+    openLeft('cost')
+    if (!locationLabel) throw new Error('Tell me where you will build first (Rules tab, or pick your plot on the map).')
+    const items = Object.entries(RATE_ITEMS).map(([key, [, label, unit]]) => ({ key, label, unit, current: costCfg.rates?.[key] }))
+    const r = await api.costRates({ location: locationLabel, currency: costCfg.currency, quality: costCfg.quality, items })
+    setCostCfg((c) => ({ ...c, rates: { ...c.rates, ...r.rates } }))
+    setCostAi(r)
+    return r
+  })
+  const saveVersion = (name) => {
+    const v = makeVersion(drawingRef.current, name)
+    setVersions((l) => [v, ...l])
+    setToast(`Saved “${v.name}”. Compare or restore it in Review → Versions.`)
+    return v
+  }
+  const restoreVersion = (v) => {
+    saveVersion(`Before restoring “${v.name}”`)
+    commit({ ...v.drawing, settings: { ...v.drawing.settings, active_level: 0 } })
+    setSelected([])
+    setToast(`Restored “${v.name}”. Your previous design was saved as a version, and ⌘Z undoes this.`)
+  }
+  const showIds = (ids) => { setHighlight(ids); setSelected(ids); setView('2d'); setTimeout(() => planRef.current?.zoomTo(ids), 60) }
+  const exportElevSvg = (key) => {
+    const v = allViews(drawingRef.current, cuts).find((x) => x.key === key)
+    if (!v) return
+    const b = primBounds(v.prims), pad = 1
+    const px = (b.w + 2 * pad) / 1600
+    const markup = renderToStaticMarkup(
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${b.x - pad} ${b.y - pad} ${b.w + 2 * pad} ${b.h + 2 * pad}`} width={1600} height={Math.round((1600 * (b.h + 2 * pad)) / (b.w + 2 * pad))}>
+        <rect x={b.x - pad} y={b.y - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} fill="#fff" />
+        <CadPrims prims={v.prims} mode="print" px={px} lwScale={px * 3.2} />
+      </svg>,
+    )
+    download(new Blob([markup], { type: 'image/svg+xml' }), `${slug(drawing.name)}-${v.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.svg`)
+  }
+
+  // ------------------------------------------------------------------ photorealistic renders
+  const setJob = (id, patch) => setRenderJobs((js) => js.map((j) => (j.id === id ? { ...j, ...patch } : j)))
+  const elevationShot = async (side) => {
+    const prims = elevationPrims(drawingRef.current, side)
+    if (!prims.length) return null
+    const b = primBounds(prims), pad = 1, W = 1400
+    const H = Math.round((W * (b.h + 2 * pad)) / (b.w + 2 * pad)), px = (b.w + 2 * pad) / W
+    const markup = renderToStaticMarkup(
+      <svg xmlns="http://www.w3.org/2000/svg" width={W} height={H} viewBox={`${b.x - pad} ${b.y - pad} ${b.w + 2 * pad} ${b.h + 2 * pad}`}>
+        <rect x={b.x - pad} y={b.y - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} fill="#fff" />
+        <CadPrims prims={prims} mode="print" px={px} lwScale={px * 3.2} minTextPx={9} />
+      </svg>,
+    )
+    return toJpeg(await markupToPng(markup, W, H, 1), 0.85, 1400)
+  }
+  const planShot = async (lvl) => {
+    const markup = renderToStaticMarkup(<StaticPlan drawing={drawingRef.current} level={lvl} width={1400} height={1000} title={drawingRef.current.name} subtitle="Floor plan" />)
+    return toJpeg(await markupToPng(markup, 1400, 1000, 1), 0.85, 1400)
+  }
+  // 3D reference shots from each camera (labels and simulation UI hidden)
+  const capture3D = async (cameras) => {
+    const prev = { camera, layout }
+    const shots = {}
+    if (!cameras.length) return shots
+    setCapturing(true)
+    try {
+      setSim({ sunPlaying: false, buildPlaying: false, explode: false })
+      setViewOverride({ show_structure: false })
+      setLayout((l) => ({ ...l, left: false, right: false })) // wide canvas → landscape reference shots
+      setView('3d')
+      await wait(1100)
+      for (const cam of cameras) {
+        setCameraState(cam); setCameraNonce((n) => n + 1)
+        await wait(cam === 'iso' ? 1500 : 1100)
+        const src = sceneRef.current?.snapshot()
+        if (src) shots[cam] = await toJpeg(src, 0.85, 1600)
+      }
+    } finally {
+      setViewOverride(null)
+      setLayout(prev.layout)
+      setCameraState(prev.camera); setCameraNonce((n) => n + 1)
+      setCapturing(false)
+      setView('render')
+    }
+    return shots
+  }
+  const generateRenders = async (opts) => {
+    const d = drawingRef.current
+    const stamp = Date.now().toString(36)
+    const rooms = d.elements.filter((e) => e.type === 'room')
+    const jobs = [
+      ...(opts.views || []).filter((v) => RENDER_VIEWS.some((x) => x.key === v)).map((v, i) => ({ id: `${stamp}-${i}`, view: v, label: viewLabel({ view: v }) })),
+      ...(opts.interiors || []).map((rid, i) => ({ id: `${stamp}-r${i}`, view: 'interior', room_id: rid, roomName: rooms.find((r) => r.id === rid)?.name, label: `${rooms.find((r) => r.id === rid)?.name || 'Room'} interior` })),
+    ].map((j) => ({ ...j, ...opts, status: 'queued' }))
+    if (!jobs.length) return []
+    setRenderJobs(jobs)
+    setView('render')
+    // 1. reference images
+    const cams = [...new Set(jobs.filter((j) => j.view !== 'interior').map((j) => RENDER_VIEWS.find((v) => v.key === j.view).camera))]
+    jobs.forEach((j) => setJob(j.id, { status: 'running', stage: 'Taking reference shots' }))
+    let shots = {}
+    try { shots = await capture3D(cams) } catch { /* continue without 3D refs */ }
+    const levelOfRoom = (rid) => levelOf(rooms.find((r) => r.id === rid) || {})
+    const prepared = []
+    for (const j of jobs) {
+      const v = RENDER_VIEWS.find((x) => x.key === j.view)
+      const refs = []
+      if (v && shots[v.camera]) refs.push(toRef(shots[v.camera], '3d'))
+      if (v?.elevation) { const e = await elevationShot(v.elevation); if (e) refs.push(toRef(e, 'elevation')) }
+      let ref = v ? shots[v.camera] : null
+      if (j.view === 'interior') { ref = await planShot(levelOfRoom(j.room_id)); refs.push(toRef(ref, 'plan')) }
+      prepared.push({ ...j, refs, ref })
+      setJob(j.id, { ref, stage: 'Waiting' , status: 'queued' })
+    }
+    // 2. generate, two at a time
+    const done = []
+    const runOne = async (j) => {
+      setJob(j.id, { status: 'running', stage: 'Creating the photo' })
+      try {
+        const r = await api.render({
+          drawing: d, view: j.view, room_id: j.room_id || null, references: j.refs, time_of_day: j.time_of_day, season: j.season,
+          style: j.style || '', extra: j.extra || '', location: locationLabel, aspect_ratio: j.aspect_ratio || '16:9',
+        })
+        const rec = {
+          id: `r-${j.id}`, view: j.view, room_id: j.room_id, roomName: j.roomName, time_of_day: j.time_of_day, season: j.season,
+          style: j.style, extra: j.extra, aspect_ratio: j.aspect_ratio, created: Date.now(), design: d.name, model: r.model,
+          src: `data:${r.mime_type};base64,${r.image}`, ref: j.ref,
+        }
+        await saveRender(rec)
+        setRenders((l) => [rec, ...l])
+        setRenderJobs((js) => js.filter((x) => x.id !== j.id))
+        done.push(rec)
+      } catch (e) {
+        setJob(j.id, { status: 'error', error: e.message })
+      }
+    }
+    const queue = [...prepared]
+    await Promise.all([0, 1].map(async () => { while (queue.length) await runOne(queue.shift()) }))
+    if (done.length) setToast(`${done.length} photo${done.length > 1 ? 's' : ''} ready`)
+    return done
+  }
+  const regenerateRender = (r) => generateRenders({
+    views: r.view === 'interior' ? [] : [r.view], interiors: r.view === 'interior' ? [r.room_id] : [],
+    time_of_day: r.time_of_day, season: r.season, style: r.style, extra: r.extra, aspect_ratio: r.aspect_ratio,
+  })
+  const downloadRender = (r) => download(r.src, `${slug(r.design || drawing.name)}-${viewLabel(r).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${r.time_of_day.replace(' ', '-')}.${r.src.startsWith('data:image/jpeg') ? 'jpg' : 'png'}`)
+
   const playBuild = () => { setCamera('iso'); setSim({ buildPlaying: true, buildNonce: sim.buildNonce + 1 }); setBuildProgress(0) }
 
   // Chat "action" operations → app features
@@ -291,6 +459,32 @@ export default function App() {
       case 'export_pdf': exportPdf(); break
       case 'export_dxf': exportAs('dxf'); break
       case 'cad_view': setView('2d'); setCadMode(args?.on ?? true); break
+      case 'show_elevations': setView('elev'); setElevTab(VIEWS[args?.side] ? args.side : 'all'); break
+      case 'show_section': {
+        const axis = args?.axis === 'v' ? 'v' : 'h'
+        if (typeof args?.at === 'number') setCuts((c) => ({ ...c, [axis]: args.at }))
+        setView('elev'); setElevTab(axis === 'v' ? 'B' : 'A'); break
+      }
+      case 'cost_estimate': {
+        openLeft('cost')
+        if (args?.ai_rates) await fetchRates()
+        const e = estimateCost(drawingRef.current, costCfg)
+        if (e.lines.length) say(`Rough cost: **${money(e.total, e.currency)}** (${money(e.perArea, e.currency)} per m² of floor). The full bill of quantities is in the **Cost** tab. Edit any rate there.`, { suggestions: ['How can I cut the cost?', 'Get local rates from the web', 'Export everything as a PDF'] })
+        break
+      }
+      case 'design_check': {
+        openLeft('review')
+        const r = designChecks(drawingRef.current)
+        if (r.score !== null) say(r.items.length ? `Design score **${r.score}/100**: ${r.counts.error} must-fix and ${r.counts.warn} worth fixing. Top issues:\n${r.items.slice(0, 4).map((i) => `- **${i.title}**: ${i.detail}`).join('\n')}\n\nOpen **Review** for one-click fixes.` : `Design score **${r.score}/100**. Everything checks out.`, { suggestions: r.items.length ? ['Fix these issues', 'Why do rooms need 10% windows?'] : [] })
+        break
+      }
+      case 'save_version': saveVersion(args?.name); break
+      case 'render_photos': {
+        const views = (Array.isArray(args?.views) && args.views.length ? args.views : ['corner', 'front', 'aerial']).slice(0, 7)
+        const out = await generateRenders({ views, interiors: [], time_of_day: args?.time_of_day || 'golden hour', season: args?.season || 'summer', style: args?.style || settings.style || '', extra: args?.extra || '', aspect_ratio: '16:9' })
+        if (out.length) say(`Here ${out.length > 1 ? 'are' : 'is'} **${out.length} photo${out.length > 1 ? 's' : ''}** of your house. They're in the **Photos** view, where you can compare each one with the 3D model.`, { suggestions: ['Show it at dusk', 'Make an aerial photo', 'Export everything as a PDF'] })
+        break
+      }
       default: break
     }
   }
@@ -575,6 +769,8 @@ export default function App() {
       const pdf = buildPdf({
         drawing: d, images: { cover: views[0]?.src, plans, structure, views }, site, nearby, siteAnalysis, regulations, compliance,
         structural, guide, interior, check: structureCheck(d), location,
+        cost: estimateCost(d, costCfg), checks: designChecks(d), cuts,
+        renders: await Promise.all(renders.filter((r) => !r.design || r.design === d.name).slice(0, 8).map(async (r) => ({ label: `${viewLabel(r)} · ${r.time_of_day}, ${r.season}`, src: await toJpeg(r.src, 0.85, 1800) }))),
       })
       download(pdf.output('blob'), `${slug(d.name)}-project.pdf`)
       setToast(`PDF saved: ${pdf.getNumberOfPages()} pages`)
@@ -668,6 +864,15 @@ export default function App() {
     add('AI', 'Analyse the site', () => runAction({ action: 'site_analysis', args: {} }), Sun)
     add('AI', 'Check the plan against local rules', () => runAction({ action: 'compliance_check', args: {} }), TAB_ICONS.rules)
     add('Export', 'Export PDF (all views, structure, guide)', exportPdf, FileDown, '⌘P', 'print report')
+    add('Export', 'Export bill of quantities (.csv)', () => download(new Blob([boqCsv(estimateCost(drawing, costCfg), unitsOf(drawing))], { type: 'text/csv' }), `${slug(drawing.name)}-bill-of-quantities.csv`), Calculator, '', 'boq cost excel')
+    add('View', 'Elevations', () => { setView('elev'); setElevTab('all') }, Building, '', 'facade front back side')
+    add('View', 'Section A-A (horizontal cut)', () => { setView('elev'); setElevTab('A') }, Scissors, '', 'section cut')
+    add('View', 'Section B-B (vertical cut)', () => { setView('elev'); setElevTab('B') }, Scissors, '', 'section cut')
+    add('AI', 'Create realistic photos of the house', () => { setView('render') }, Camera, '', 'render photorealistic image picture')
+    add('Review', 'Run design checks', () => openLeft('review'), ShieldCheck, '', 'validate daylight room size')
+    add('Review', 'Save a version', () => saveVersion(), History, '', 'snapshot checkpoint')
+    add('Review', 'Cost estimate', () => openLeft('cost'), Calculator, '', 'budget price boq')
+    add('Review', 'Get local construction rates (AI)', fetchRates, Globe, '', 'cost price web')
     add('Export', 'Export AutoCAD DXF (layers, all floors)', () => exportAs('dxf'), DraftingCompass, '', 'cad autocad dwg dxf')
     add('View', cadMode ? 'Leave CAD view' : 'CAD view (AutoCAD style)', () => { setView('2d'); setCadMode((v) => !v) }, FileCode2, '', 'autocad drafting black')
     for (const u of UNIT_KEYS) add('Units', `Show measurements in ${UNITS[u].label.toLowerCase()}`, () => onSettings({ units: u }), Ruler, '', `units ${u}`)
@@ -749,7 +954,7 @@ export default function App() {
   const isEmpty = drawing.elements.length === 0
   const rooms = drawing.elements.filter((e) => e.type === 'room')
   const dot = { site: !!nearby, rules: !!regulations, structure: !!structural || check.stats.columns > 0, build: !!guide, interior: !!interior }
-  const busyTab = { site: loading.nearby || loading.analysis, rules: loading.rules, structure: loading.structure, build: loading.guide, interior: loading.interior }
+  const busyTab = { site: loading.nearby || loading.analysis, rules: loading.rules, structure: loading.structure, build: loading.guide, interior: loading.interior, cost: loading.cost }
   const lastOptions = [...messages].reverse().find((m) => m.options?.length)
 
   return (
@@ -765,6 +970,8 @@ export default function App() {
           <div className="seg">
             <button className={view === '2d' ? 'on' : ''} onClick={() => setView('2d')}><PenTool size={15} /> Plan</button>
             <button className={view === '3d' ? 'on' : ''} onClick={() => setView('3d')}><Box size={15} /> 3D</button>
+            <button className={view === 'elev' ? 'on' : ''} onClick={() => setView('elev')} title="Elevations and sections"><Building size={15} /> Elevations</button>
+            <button className={view === 'render' ? 'on' : ''} onClick={() => setView('render')} title="Photorealistic photos of your house"><Camera size={15} /> Photos</button>
             <button className={view === 'map' ? 'on' : ''} onClick={() => setView('map')}><MapIcon size={15} /> Map</button>
           </div>
           {view !== 'map' && (
@@ -870,6 +1077,15 @@ export default function App() {
                 onDownload={() => download(new Blob([guideMarkdown(guide.report, drawing.name)], { type: 'text/markdown' }), `${slug(drawing.name)}-build-guide.md`)}
                 onAsk={(q) => sendChat(q)} />
             )}
+            {leftTab === 'cost' && (
+              <CostPanel drawing={drawing} config={costCfg} setConfig={setCostCfg} locationLabel={locationLabel} onAiRates={fetchRates} ai={costAi}
+                aiLoading={loading.cost} aiError={errors.cost} onAsk={(q) => sendChat(q)}
+                onCsv={() => download(new Blob([boqCsv(estimateCost(drawing, costCfg), unitsOf(drawing))], { type: 'text/csv' }), `${slug(drawing.name)}-bill-of-quantities.csv`)} />
+            )}
+            {leftTab === 'review' && (
+              <ReviewPanel drawing={drawing} onShowIds={showIds} onFix={(ops, label) => applyAIOps(ops, label)} onAsk={(q) => sendChat(q)}
+                versions={versions} onSave={saveVersion} onRestore={restoreVersion} onDelete={(id) => setVersions((l) => l.filter((v) => v.id !== id))} />
+            )}
             {leftTab === 'interior' && (
               <InteriorPanel rooms={rooms} selectedRoomIds={selectedEls.filter((e) => e.type === 'room').map((e) => e.id)} result={interior}
                 loading={loading.interior} error={errors.interior} onRun={runInterior} onAsk={(q) => sendChat(q)} />
@@ -900,13 +1116,25 @@ export default function App() {
           {view === '3d' && (
             <div className="pane fade-in">
               <Scene3D ref={sceneRef} drawing={sceneDrawing} selected={selected} onSelect={onSelect3D} camera={camera} cameraNonce={cameraNonce}
-                showLabels={showLabels && !pdfBusy} maxLevel={undefined} sim={sim} lat={site?.lat ?? 20}
+                showLabels={showLabels && !pdfBusy && !capturing} maxLevel={undefined} sim={sim} lat={site?.lat ?? 20}
                 onHour={setSimHour} onBuild={(p) => { setBuildProgress(p); if (p >= 1) setSim({ buildPlaying: false }) }}
                 onTourEnd={() => setCameraState('free')} />
-              {!pdfBusy && (
+              {!pdfBusy && !capturing && (
                 <SimBar settings={settings} sim={sim} setSim={setSim} hour={simHour} buildProgress={buildProgress} camera={camera} setCamera={setCamera}
                   onSettings={onSettings} showLabels={showLabels} setShowLabels={setShowLabels} multiLevel={maxLevel > 0} onRecord={recordVideo} recording={recording} />
               )}
+            </div>
+          )}
+          {view === 'elev' && (
+            <div className="pane fade-in">
+              <Elevations drawing={drawing} dark={cadMode} tab={elevTab} setTab={setElevTab} cuts={cuts} setCuts={setCuts} onExportSvg={exportElevSvg} />
+            </div>
+          )}
+          {view === 'render' && (
+            <div className="pane fade-in">
+              <RenderStudio drawing={drawing} renders={renders} jobs={renderJobs} onGenerate={generateRenders} onRegenerate={regenerateRender}
+                onDelete={(id) => { deleteRender(id); setRenders((l) => l.filter((r) => r.id !== id)) }} onDownload={downloadRender}
+                geminiOk={health?.gemini_configured} location={locationLabel} />
             </div>
           )}
           {view === 'map' && (
@@ -946,6 +1174,7 @@ export default function App() {
               <Sparkles size={17} /> {busy ? 'Thinking…' : lastOptions && lastOptions.chosen == null ? 'Options ready' : 'Ask AI'}
             </button>
           )}
+          {capturing && <div className="pdf-progress"><div className="blueprint-loader sm" /><div><b>Taking reference shots</b><span>Photographing the 3D model from each angle…</span></div></div>}
           {pdfBusy && <div className="pdf-progress"><div className="blueprint-loader sm" /><div><b>Creating your PDF</b><span>{pdfBusy}</span></div></div>}
           {toast && <div className="toast">{toast}</div>}
         </section>

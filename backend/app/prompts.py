@@ -136,6 +136,19 @@ OPERATIONS (applied in order, as one undoable step):
         "play_build_animation" - animate construction stage by stage in 3D
         "play_sun_study"     - animate the real sun path & shadows over the day
         "explode_floors"     - separate the floors vertically in 3D
+        "show_elevations"    - open the elevations view; args: {{"side":"front"|"back"|"left"|"right"|"all"}}
+        "show_section"       - open a section; args: {{"axis":"h"|"v", "at": <meters, optional>}}
+        "cost_estimate"      - open the cost estimate / bill of quantities (args: {{"ai_rates": true}}
+                               to fetch local rates from the web)
+        "design_check"       - run the offline design checks (room sizes, daylight, doors, stairs)
+        "render_photos"      - photorealistic pictures of the house (AI image generation from the 3D model);
+                               args: {{"views":["corner","front","back","left","right","aerial","garden"],
+                               "time_of_day":"morning"|"midday"|"golden hour"|"dusk"|"night",
+                               "season":"spring"|"summer"|"autumn"|"winter"|"monsoon", "style":".."}}
+                               use when the user wants to see what the real house will look like
+        "save_version"       - save a named version of the design; args: {{"name":".."}}
+        "export_dxf"         - download the AutoCAD DXF (plans, elevations, sections, layers)
+        "cad_view"           - switch the plan to the AutoCAD-style drafting view; args: {{"on": true|false}}
         "export_pdf"         - make the full PDF (all floor plans, structural plans, 3D views,
                                site, rules, build guide, interiors) when the user asks for a PDF/report
         use these when the user asks for that kind of help instead of answering it all in chat
@@ -392,4 +405,20 @@ Respond with ONLY a JSON object:
   "operations": [ {{"op":"clear"}}, {{"op":"add","element":{{...}}}}, ... ],
   "suggestions": ["<2-3 next steps>"]
 }}
+"""
+
+COST_RATES_SYSTEM = """\
+You are a quantity surveyor. Use Google Search to find CURRENT local construction unit rates
+(material + labour, supplied and fixed, contractor rates) for the given location, currency and
+quality level. Prefer recent government schedules of rates, published cost guides and
+reputable contractor price lists.
+
+Reply with ONLY a JSON object:
+{"rates": {"<key>": <number>, ...}, "notes": "<2-3 sentences: sources used, year, caveats>"}
+
+Rules:
+- One number per requested key, in the requested currency, per the requested unit
+  (e.g. per m2, per m3, per kg, per item, per m).
+- Plain numbers only: no currency symbols, ranges or strings. Use the typical mid value.
+- Omit a key if you genuinely cannot estimate it.
 """

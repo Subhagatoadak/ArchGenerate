@@ -168,3 +168,27 @@ export function parsePinsFile(text, filename = '') {
   if (!pins.length) throw new Error('No pins found in that file.')
   return pins.slice(0, 2000)
 }
+
+// ---------------------------------------------------------------------------
+// pasted text → is it a location? (links anywhere in share text, plus codes, coordinates)
+// ---------------------------------------------------------------------------
+const PLUS_CODE = /(^|[\s,])[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,7}(?=$|[\s,])/i
+export function looksLikeLocation(text) {
+  const t = (text || '').trim()
+  if (!t) return false
+  return /(https?:\/\/|www\.google\.|maps\.google\.|google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t)
+    || PLUS_CODE.test(t)
+    || /^-?\d{1,3}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$/.test(t)
+}
+/** The URL inside pasted share text ("Place\nAddress\nhttps://maps.app.goo.gl/…"), or null. */
+export function urlIn(text) {
+  const m = (text || '').match(/https?:\/\/[^\s<>"']+/i)
+  return m ? m[0].replace(/[.,;)\]]+$/, '') : null
+}
+
+/** Keyless Google Maps embed (the same one Google's "Embed a map" gives). */
+export function googleEmbedUrl({ q, lat, lng, zoom = 17, satellite = false, marker = true }) {
+  const at = `${(+lat).toFixed(6)},${(+lng).toFixed(6)}`
+  const where = q ? `q=${encodeURIComponent(q)}` : marker ? `q=${encodeURIComponent(at)}` : `ll=${at}`
+  return `https://maps.google.com/maps?${where}&z=${Math.round(zoom)}&t=${satellite ? 'k' : 'm'}&hl=en&output=embed`
+}

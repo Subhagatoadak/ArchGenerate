@@ -57,17 +57,71 @@ Built for people who aren't architects: you don't need to know any drafting.
 - **DXF export** (Share → AutoCAD drawing, or "dxf" in ⌘K): one DXF R12 file containing every floor, laid out side by side and drawn 1:1, in millimetres for metric units or inches for imperial. It uses the layers A-WALL, A-WALL-PATT, A-DOOR, A-GLAZ, A-FLOR-STRS, A-FURN, A-AREA-IDEN, A-ANNO-DIMS, A-ANNO-TEXT, A-SITE, L-PLNT, L-SITE, S-GRID, S-COLS, S-BEAM and S-FNDN, with CENTER, HIDDEN and PHANTOM linetypes. It opens in AutoCAD, BricsCAD, DraftSight, LibreCAD and QCAD.
 - **Construction drawings in the PDF**: A3 vector sheets at a true standard scale (1:50, 1:100, …), one floor plan per level (A-101…) and one structural framing plan per level (S-101…). Each sheet has real lineweights, a scale bar, a north arrow and a title block.
 
+## Elevations, sections, cost and review
+
+- **Elevations and sections**: the *Elevations* view draws the front, back, left and right
+  elevations and two sections (A-A and B-B) live from the plan: walls, doors and windows at their
+  real sill and head heights, flat or gable roofs, trees, level datums and height dimensions.
+  Drag the cut line on the key plan to move a section. Each view downloads as SVG, and all of
+  them go into the DXF and onto A3 sheets A-201 (elevations) and A-301 (sections) in the PDF.
+- **Cost estimate** (*Cost* tab): a bill of quantities measured from the drawing (foundations,
+  concrete, steel, masonry, plaster, paint, flooring by material, doors, windows, roof,
+  waterproofing, services, landscape), priced in INR, USD, GBP, EUR, AED, AUD, CAD or SGD.
+  Every rate is editable. You can choose basic, standard or premium finishes and set
+  contingency, fees and tax. **Local rates** asks Gemini to search the web for current rates near
+  your site, and every value is validated before it is used. Exports as CSV and appears in the PDF.
+- **Design checks** (*Review* tab): instant offline checks for room sizes, 10% daylight,
+  ventilation, door widths, stair risers and treads, overlaps, rooms outside the plot, and upper
+  floors without stairs. You get a score, *Show on plan*, and one-click fixes (add a window,
+  widen a door, fix the steps).
+- **Versions** (*Review → Versions*): save named versions, compare any version with the current
+  design (added, removed and changed items, area change, highlighted on the plan) and restore
+  safely.
+- The chat can open all of these: "show me the front elevation", "cut a section through the
+  kitchen", "how much will this cost?", "check my design", "save this as version 2".
+
+## Photorealistic photos
+
+The **Photos** view creates lifelike pictures of the house with Gemini image generation.
+
+- **Views:** choose the street corner, front, back, either side, aerial and garden, plus any rooms
+  for interiors.
+- **Light and mood:** morning, midday, golden hour, dusk or night; a season including monsoon; and
+  an optional style ("modern tropical", "Kerala") and notes.
+- **Kept to your design:** each photo is guided by the 3D model shot from the same camera, plus the
+  measured elevation drawing for facades and the floor plan for interiors. The written
+  specification (storeys, size, wall and roof materials and colours, doors and windows per facade,
+  landscaping, location) is sent with it, so the photo keeps your design's shape, windows and doors.
+- **Working with photos:** open any photo full screen and drag a slider to compare it with the 3D
+  model. You can download, regenerate or delete photos. They are saved in the browser and added to
+  the PDF.
+- **From the chat:** "show me what it will look like at dusk", "make an aerial photo".
+
+The app tries the newest Gemini image models first and uses the first one your key supports. To
+choose one yourself, set `GEMINI_IMAGE_MODEL` in `backend/.env`.
+
 ## Google Maps
 
-- **Paste any Google Maps link** into the map's search box: place links, `@lat,lng` links, `?q=` links, directions links, short `maps.app.goo.gl` links, or plain `12.97, 77.59`. The pin appears, and you can click *Use as my plot*. The backend expands short links and follows redirects only to Google hosts.
-- **Import your saved pins** with the upload button:
-  - Google My Maps: Export to KML (tick "Export as KML").
-  - Google Takeout → Maps (your places): `Saved Places.json`.
-  - Google Takeout → Saved: list `.csv` files.
-  - Any GeoJSON, KML or CSV with latitude and longitude.
+- The **Map** view opens on the real **Google Maps** (embedded, with search, satellite view and
+  Google's own place results). No API key is needed. **Plot editor** switches to the editable map,
+  where you click to place your plot and see your building outline, nearby places and pins.
+- **Pasting** works with anything Google Maps gives you:
+  - the phone app's **Share** text ("Place name, address" followed by a `maps.app.goo.gl` link);
+  - full links (`/place/…`, `@lat,lng`, `?q=`);
+  - **plus codes** (`7JVW+HG Bengaluru` or `8FVC9G8F+6X`);
+  - plain coordinates.
 
-  Pins without coordinates can be located by name. Each pin offers *Use as my plot*, *Open in Google Maps* and directions from your plot.
-- **Google map tiles (optional)**: add `GOOGLE_MAPS_API_KEY=...` (with the Map Tiles API enabled) to `backend/.env`, and *Google satellite* and *Google map* appear in the layer switcher. Tiles are proxied through the backend, so the key never reaches the browser. Without a key, the app uses OpenStreetMap and Esri imagery.
+  If you haven't placed a plot yet, the pasted place becomes your plot. Links that carry only a
+  place name are looked up by name. If that only works for the street or area, the plot is
+  placed approximately and you're told so.
+- **Saved places**: import Google My Maps **KML**, Google Takeout **Saved Places.json** or
+  Takeout saved-list **CSV** files with the upload button. Each pin offers *Use as my plot*,
+  *Open in Google Maps* and *Directions*.
+- **Optional `GOOGLE_MAPS_API_KEY`** in `backend/.env` (it stays on the server):
+  - with the **Map Tiles API** enabled, the Plot editor uses Google map and satellite imagery
+    by default;
+  - with the **Geocoding API** enabled, name-only links and plus codes are matched by Google
+    instead of OpenStreetMap.
 
 ## Setup
 

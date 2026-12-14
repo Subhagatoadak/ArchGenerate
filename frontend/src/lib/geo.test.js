@@ -31,3 +31,24 @@ describe('Google Maps links and pin imports', () => {
     expect(() => parsePinsFile('x', 'a.kmz')).toThrow(/KML/)
   })
 })
+
+import { googleEmbedUrl, looksLikeLocation, urlIn } from './geo'
+
+describe('pasted locations', () => {
+  it('recognises share text, plus codes and coordinates but not plain searches', () => {
+    expect(looksLikeLocation('Taj Mahal\nDharmapuri, Agra\nhttps://maps.app.goo.gl/abc?g_st=ic')).toBe(true)
+    expect(looksLikeLocation('7JVW+HG Bengaluru, Karnataka')).toBe(true)
+    expect(looksLikeLocation('8FVC9G8F+6X')).toBe(true)
+    expect(looksLikeLocation('12.97, 77.59')).toBe(true)
+    expect(looksLikeLocation('Indiranagar Bengaluru')).toBe(false)
+    expect(looksLikeLocation('2+2 cafe')).toBe(false)
+  })
+  it('pulls the link out of share text', () => {
+    expect(urlIn('Cafe\nhttps://maps.app.goo.gl/AbC123?g_st=ic.')).toBe('https://maps.app.goo.gl/AbC123?g_st=ic')
+    expect(urlIn('no link')).toBeNull()
+  })
+  it('builds a keyless Google Maps embed', () => {
+    expect(googleEmbedUrl({ lat: 12.5, lng: 77.25, zoom: 18, satellite: true })).toBe('https://maps.google.com/maps?q=12.500000%2C77.250000&z=18&t=k&hl=en&output=embed')
+    expect(googleEmbedUrl({ q: 'Eiffel Tower' })).toContain('q=Eiffel%20Tower')
+  })
+})

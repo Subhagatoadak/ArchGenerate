@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import logging
 import os
@@ -23,6 +24,11 @@ from .geo import GeoError, GeoService, nearby_brief
 from .gmaps import GoogleMaps, GoogleMapsError
 from .schema import sanitize_operations, validate_drawing, validate_element
 from .models import (
+    RenderRequest,
+    RenderResponse,
+    CostRatesRequest,
+    CostRatesResponse,
+    RateItem,
     DesignOption,
     AIResult,
     Attachment,
@@ -46,8 +52,10 @@ from .models import (
     SiteAnalysisRequest,
     Source,
 )
+from .render import render_prompt
 from .prompts import (
     BUILD_GUIDE_SYSTEM,
+    COST_RATES_SYSTEM,
     CHAT_SYSTEM,
     COMPLIANCE_SYSTEM,
     IMPORT_PLAN_SYSTEM,
@@ -354,10 +362,20 @@ def chat(req: ChatRequest, gemini: GeminiService = Depends(get_gemini)) -> ChatR
 
 
 @app.post("/api/geo/resolve-url")
-def geo_resolve_url(req: MapLinkRequest, gmaps: GoogleMaps = Depends(get_gmaps)) -> dict[str, Any]:
-    """Turn a Google Maps link (also maps.app.goo.gl short links) into a pin."""
+def geo_resolve_url(
+    req: MapLinkRequest, gmaps: GoogleMaps = Depends(get_gmaps), geo: GeoService = Depends(get_geo)
+) -> dict[str, Any]:
+    """Turn pasted text into a pin: Google Maps links (short links and share text too), plus codes, coordinates."""
+
+    def nominatim(query: str) -> dict[str, Any] | None:
+        try:
+            hits = geo.search(query)
+        except Exception:  # noqa: BLE001 - a failed lookup just means "not found"
+            return None
+        return {"lat": hits[0]["lat"], "lng": hits[0]["lon"], "address": hits[0].get("display_name")} if hits else None
+
     try:
-        return gmaps.resolve(req.url)
+        return gmaps.resolve(req.url, geocode=nominatim)
     except GoogleMapsError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
@@ -445,6 +463,74 @@ def interior(req: InteriorRequest, gemini: GeminiService = Depends(get_gemini)) 
         + f"\nROOMS TO DESIGN: {json.dumps(req.room_ids) if req.room_ids else 'all rooms'}"
     )
     return _report(gemini, INTERIOR_SYSTEM, prompt, search=True, temperature=0.6, drawing=req.drawing)
+
+
+@app.post("/api/cost-rates", response_model=CostRatesResponse)
+def cost_rates(req: CostRatesRequest, gemini: GeminiService = Depends(get_gemini)) -> CostRatesResponse:
+    items = "\n".join(
+        f"- {i.key}: {i.label} (per {i.unit})" + (f" [current guess {i.current:g}]" if i.current else "") for i in req.items
+    )
+    prompt = f"LOCATION: {req.location}\nCURRENCY: {req.currency}\nQUALITY: {req.quality}\n\nITEMS:\n{items}"
+    result = _call(gemini.generate_json, COST_RATES_SYSTEM, prompt, use_search=True, temperature=0.2)
+    rates, warnings = clean_rates(result.data.get("rates"), req.items)
+    return CostRatesResponse(
+        currency=req.currency, rates=rates, notes=str(result.data.get("notes") or "")[:1000],
+        sources=_items(result.sources, Source), warnings=warnings,
+    )
+
+
+def clean_rates(raw: Any, items: list[RateItem]) -> tuple[dict[str, float], list[str]]:
+    """Keep only requested keys with sane positive numbers; flag wild jumps from the current value."""
+    out: dict[str, float] = {}
+    warnings: list[str] = []
+    wanted = {i.key: i for i in items}
+    if not isinstance(raw, dict):
+        return out, ["The AI did not return any rates."]
+    for key, value in raw.items():
+        item = wanted.get(key)
+        if item is None:
+            warnings.append(f"Ignored unknown rate '{key}'.")
+            continue
+        try:
+            number = float(str(value).replace(",", "")) if not isinstance(value, (int, float)) else float(value)
+        except ValueError:
+            warnings.append(f"Ignored {item.label}: '{value}' is not a number.")
+            continue
+        if not (0 < number < 1e9) or number != number:
+            warnings.append(f"Ignored {item.label}: {number:g} is out of range.")
+            continue
+        if item.current and not (item.current / 20 <= number <= item.current * 20):
+            warnings.append(f"Ignored {item.label}: {number:g} is far from the expected {item.current:g}.")
+            continue
+        out[key] = round(number, 2)
+    return out, warnings
+
+
+@app.post("/api/render", response_model=RenderResponse)
+def render(req: RenderRequest, gemini: GeminiService = Depends(get_gemini)) -> RenderResponse:
+    """Photorealistic image of the design from one view, guided by the 3D model / elevation images."""
+    if not any(e.get("type") in ("room", "wall") for e in req.drawing.elements):
+        raise HTTPException(status_code=400, detail="Design the house first: there are no rooms or walls to render.")
+    if req.view == "interior" and not any(e.get("id") == req.room_id and e.get("type") == "room" for e in req.drawing.elements):
+        raise HTTPException(status_code=422, detail="Pick a room for the interior view.")
+    images: list[tuple[bytes, str]] = []
+    for ref in req.references:
+        try:
+            raw = base64.b64decode(ref.data, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=f"Reference image ({ref.kind}) is not valid base64.") from exc
+        if not raw.startswith((b"\x89PNG", b"\xff\xd8", b"RIFF")):
+            raise HTTPException(status_code=422, detail=f"Reference image ({ref.kind}) is not a PNG, JPEG or WebP image.")
+        images.append((raw, ref.mime_type))
+    prompt = render_prompt(
+        req.drawing.model_dump(), req.view, time_of_day=req.time_of_day, season=req.season, style=req.style,
+        extra=req.extra, location=req.location, room_id=req.room_id, references=[r.kind for r in req.references],
+    )
+    result = _call(gemini.generate_image, prompt, images, aspect_ratio=req.aspect_ratio)
+    return RenderResponse(
+        image=base64.b64encode(result.data).decode(), mime_type=result.mime_type, view=req.view,
+        model=result.model, prompt=prompt, note=result.text[:500],
+    )
 
 
 @app.post("/api/import-plan", response_model=ChatResponse)

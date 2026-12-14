@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Building2, ClipboardList, Map as MapIcon, Sofa, Sparkles, Play, Download, RefreshCw, Search, CloudSun, MapPin, Thermometer, Snowflake, CloudRain, Wind, Zap, ShieldCheck, AlertTriangle, Info as InfoIcon, Magnet } from 'lucide-react'
 import { AmenityIcon } from './icons'
 
-const Head = ({ icon: Icon, color, title, sub }) => (
+export const Head = ({ icon: Icon, color, title, sub }) => (
   <div className="studio-head">
     <span className="studio-icon" style={{ background: `${color}18`, color }}><Icon size={18} /></span>
     <div><h3>{title}</h3>{sub && <p>{sub}</p>}</div>
@@ -12,7 +12,7 @@ import { fmtDist, travel } from './MapView'
 
 const ESSENTIAL = ['hospital', 'school', 'mall', 'fuel', 'transport', 'pharmacy', 'bank', 'park']
 
-function Loading({ text }) {
+export function Loading({ text }) {
   return (
     <div className="loading-card">
       <div className="shimmer" /><div className="shimmer short" /><div className="shimmer" />
@@ -23,7 +23,7 @@ function Loading({ text }) {
 
 const List = ({ items, cls = '' }) => (items?.length ? <ul className={`small ${cls}`}>{items.map((t, i) => <li key={i}>{typeof t === 'string' ? t : JSON.stringify(t)}</li>)}</ul> : null)
 
-function Sources({ sources }) {
+export function Sources({ sources }) {
   if (!sources?.length) return null
   return (
     <details className="card sources-card">
@@ -33,7 +33,7 @@ function Sources({ sources }) {
   )
 }
 
-function Ring({ value, label }) {
+export function Ring({ value, label }) {
   const r = 30, c = 2 * Math.PI * r
   const color = value >= 70 ? '#1f9d55' : value >= 45 ? '#d99a00' : '#d93a3f'
   return (
